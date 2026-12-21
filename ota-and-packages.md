@@ -260,7 +260,9 @@ tar -tzf "$ARCHIVE"
 | `pending=false` 且 `dispatchFailed=true` | 派发或取锁失败，尚未变更软件包。原暂存仍有效时，协议客户端可用原作业号重发相同请求 |
 | 作业中断、记录损坏或找不到记录 | 先刷新清单，核对目标盘目录和实际版本。如仍需变更，用新作业号重新准备 |
 | `applied=true` | 安装或移除命令已成功。若后续失败，先核对目录及服务。已移除时不要重复移除 |
-| `verified=true`、`activated=true` | 分别表示变更通过目录核验、启用和收尾已完成。服务启动脚本成功后仍要确认进程实际运行 |
+| `verified=true` | 变更通过目录核验，开始启用和收尾 |
+| `activated=false` | 服务启动或清除待处理标记失败。先核对恢复标志及目录，按需修复。未进入启用阶段或旧版失败回执可能没有此字段 |
+| `activated=true` | 启用和收尾已完成。服务启动脚本成功后仍要确认进程实际运行 |
 | `reloadPending` 或 `cleanupPending` | 前者请重新打开应用列表。后者表示暂存清理未完成，若涉及 SD 卡，插回原卡，在下次准备任务时检查回收结果 |
 
 [安装器](../buildroot-next/package/epass-packages/src/install.c)在变更前写入安装根的 `.pending-<应用标识>`。校验或启用失败时保留标记，重新扫描会停用未完成的副本，系统组件可退回 ROM。已写入的文件不会自动还原。如需同版本修复，选原包和原盘执行 `epntool package repair "$FILE" --storage sd`，系统盘改用 `--storage nand`。板端使用配套 apk 的 `add --reinstall` 离线重装，无需先卸载。
