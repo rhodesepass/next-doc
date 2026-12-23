@@ -48,7 +48,8 @@ F1C 和 ePass Next 共用以下组件仓库。每个仓库保留同一条原始�
 
 | 源码目录或仓库 | F1C 分支 | Next 分支 |
 | --- | --- | --- |
-| [epass-applications](https://github.com/rhodesepass/epass-applications) 检出为 `epass_applications/`、[usb_aio_handler](https://github.com/rhodesepass/usb_aio_handler) 检出为 `usb_aio_handler/` | `master` | `eprv` |
+| [epass-applications](https://github.com/rhodesepass/epass-applications) 检出为 `epass_applications/` | `master` | `eprv` |
+| [usb_aio_handler](https://github.com/rhodesepass/usb_aio_handler) 检出为 `usb_aio_handler/` | `master` | [`dev/eprv/fix`](https://github.com/rhodesepass/usb_aio_handler/tree/dev/eprv/fix)，本地跟踪 `origin/dev/eprv/fix` |
 | [drm_app_neo](https://github.com/rhodesepass/drm_app_neo) 检出为 `drm_app_neo/` | `main` | `libsrgnvdec` |
 | `epass-fonts`、`epassctl` | `master` | `master` |
 
