@@ -131,7 +131,9 @@ dmesg | grep -Ei 'spi-nand|ubi[01]|ubifs|preinit'
 
 ### SD 卡格式化与换卡
 
-NAND 启动后，板端运行 `sdmount mount` 可补建已挂载卡的 `app` 和 `assets` 目录。热插拔后若主界面尚未就绪，后台先刷新应用清单，再重试通知。[epassctl](../buildroot-next/package/epassctl/0001-bound-ipc-wait.patch) 的本地连接、发送和接收分别限时 2 秒。超时返回非零，请确认主界面已启动后再重试。
+NAND 启动后，板端运行 `sdmount mount` 可补建已挂载卡的 `app` 和 `assets` 目录。热插拔后若主界面尚未就绪，后台先刷新应用清单，再重试通知。
+
+升级时先部署支持后台刷新应用清单的主界面，再部署带超时的 [epassctl](../packages/epassctl/src/ipc_client.c)。旧版主界面扫描大目录时可能超过客户端的等待时间。板端执行 `epassctl app reload_list` 返回 `ok` 表示已接收通知，扫描结束后主界面更新应用列表。安装结果请查询安装作业状态。本地连接、发送和接收分别限时 2 秒。超时返回非零，请确认主界面已启动后再重试。
 
 旧版 SD 启动分区处理只在最后一个独立的 `root=` 参数为 `/dev/mmcblk0p2`，且 `/` 或 `/rom` 确实来自该分区时启用。分区布局与预期不符时停止初始化共享区。
 
