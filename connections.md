@@ -64,6 +64,8 @@ C3 经 `network_request` 接受 `net-ap`、`net-sta` 和带会话令牌的 `net-
 
 无线文件由 D1s 驱动 SPI0 时钟，通过 `/dev/epass-bmc-files` 交换数据。控制与小帧使用 24 MHz，大帧默认 32 MHz，每片载荷最多 4032 字节。客户端根据 C3 可用内存协商逻辑帧长，两端校验事务编号和 CRC。[epnfiles](../buildroot-next/board/rhodesisland/epass-next/src/epnfiles.c) 在逻辑写入完成 `fdatasync` 后回复。连续块之间先快速轮询，再按 1 ms 间隔等待。
 
+如果 SPI 确认丢失，C3 应使用原代次、序号和完整请求重发最近一笔事务。D1s 会返回已保存的结果，避免重复执行改名、删除等操作。同一代次和序号对应的请求内容发生变化时，更新后的文件服务只对这次冲突返回 `EPROTO`，仍保留原回执并接受下一笔事务。需要更改请求时应使用新的外层事务号。
+
 [USB 副屏脚本](../packages/epass-remote-disp/usb.sh)持有 `/run/epass-usb-display.lock` 后调用 `usbaioctl display`。USB 服务释放控制器并进入 `DISPLAY`，期间拒绝切换功能。[接收进程](../packages/epass-remote-disp/receiver.c)继承锁，父脚本异常退出时由内核终止接收进程。电脑断开连接不释放锁。脚本正常退出时自行拆除副屏 gadget，异常退出则由 USB 服务在取得锁后清理。两个组件可独立升级。仅在服务明确不识别 `display` 时，脚本才用 `none` 手动交接。副屏异常退出后的自动回收需要同时安装 USB 服务 1-r4 和远程显示服务 1-r5 或更高版本，详见[恢复与测试](testing.md#usb-服务恢复与测试)。
 
 旧服务的识别依据是 `usbaioctl display` 返回以 `ERR usage:` 开头的答复。脚本先记下 `greeter`、`epass`、`mtp` 或 `fido`，正常退出时恢复原功能。其他错误会中止启动。
