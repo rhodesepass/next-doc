@@ -131,7 +131,7 @@ dmesg | grep -Ei 'spi-nand|ubi[01]|ubifs|preinit'
 
 ### SD 卡格式化与换卡
 
-NAND 启动后，板端运行 `sdmount mount` 可补建已挂载卡的 `app` 和 `assets` 目录。热插拔后若主界面尚未就绪，后台先刷新应用清单，再重试通知。
+NAND 启动后，板端运行 `sdmount mount` 可补建已挂载卡的 `app` 和 `assets` 目录。挂卡后，`sd-hotplug` 在后台通知主界面。首次通知失败时，先运行 `epass-packages refresh` 刷新应用清单，再依次等待 1、2、3、4、5 秒重试。磁盘序号或挂载号改变时停止旧任务。能读到这两个编号时，同一次挂载已通知成功的重复事件不会再次触发重载。联调时请配套使用支持应答超时的 `epassctl`。
 
 升级时先部署支持后台刷新应用清单的主界面，再部署带超时的 [epassctl](../packages/epassctl/src/ipc_client.c)。旧版主界面扫描大目录时可能超过客户端的等待时间。板端执行 `epassctl app reload_list` 返回 `ok` 表示已接收通知，扫描结束后主界面更新应用列表。安装结果请查询安装作业状态。本地连接、发送和接收分别限时 2 秒。超时返回非零，请确认主界面已启动后再重试。
 
