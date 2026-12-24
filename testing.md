@@ -224,6 +224,6 @@ epntool usb exec dmesg >"$out/dmesg.txt"
 
 板端 `epnbmc fel` 通过 BMC 请求重启到 FEL。派生进程、重定向或执行重启命令失败时会撤销请求。重启命令正常返回后，如果系统仍运行了 30 秒，看护进程会撤销请求。兼容命令 `mstm-fel` 也调用 `epnbmc fel`，不再单独写 RTC。两个入口共用互斥锁，已有请求时请等待该次操作结束。主机需在原 USB 端口核对 FEL 枚举，再执行下一步。
 
-主机 `epntool monitor` 会在订阅前设置串口和日志的历史游标。若出现缓冲区覆盖提示，先核对丢失字节数，再缩短采集间隔或降低输出速率。
+新版主机 `epntool monitor` 先订阅两路通知，再分别处理 APP 串口和 BMC 日志。每路静默 300 毫秒后请求历史，订阅初期已收到的片段不会另行显示。若已收到至少 4096 字节，或订阅就绪后 2 秒内仍在持续输出，则保留已收数据并继续实时显示，该路不再请求更早的历史。遇到历史缺失时，先核对丢失字节数，再缩短采集间隔或降低输出速率。
 
 选用独立通道。开发机运行 `epntool monitor --mac <设备BLE地址> --log-dir ./logs`，一个 BLE 连接同时采集 D1s UART 和 BMC 日志。上窗格可输入 APP 串口命令，下窗格显示 BMC 日志；`Ctrl-a d` 结束采集。对照故障前后最后一条 APP 消息、BMC 复位/电源事件及重新枚举时间。设备操作存在互斥，刷写若报告占用，应结束相应 monitor 会话。手机端也有「诊断采集」入口，该操作会在订阅日志后复位 APP，适合专门采集启动过程。[monitor 行为](../buildroot-next/package/epntool/README.md) · [手机诊断采集](../epass-next-mobile/README.md)
