@@ -2,12 +2,14 @@
 
 ePass Next（srgncity）正常上电依次运行 **D1s BootROM → srgnboot → OpenSBI → Linux → /preinit → BusyBox init → 主程序**。正常启动和无线系统 OTA 使用 ESP32-C3 上 BMC 应用内嵌的首级。USB DFU 则由主机从本次镜像目录注入首级，两者可能版本不同。构建版本由 [epass_next_defconfig](../buildroot-next/configs/epass_next_defconfig) 指定，当前为 Linux 7.3.9、OpenSBI 1.9。镜像脚本使用 Buildroot 传入的内核源码目录编译板级设备树并校验 CH32 协议头。
 
-Buildroot [系统版本](../buildroot-next/board/rhodesisland/epass-next/release-version)为 `2026.12.20.2`。下表列出两项配方锁定的功能。[local.mk](workspace.md#联调首级和-bmc) 可分别覆盖它们，已有设备还要核对实际安装的 BMC。
+Buildroot [系统版本](../buildroot-next/board/rhodesisland/epass-next/release-version)为 `2026.12.20.2`。下表列出四个组件的配方锁定版本。[local.mk](workspace.md#联调首级和-bmc) 可分别覆盖它们，已有设备还要核对实际安装的 BMC。
 
 | 组件 | 锁定提交 | 功能 |
 | --- | --- | --- |
-| [srgnboot](../buildroot-next/package/srgnboot/srgnboot.mk) | `feedf36` | 多容量 NAND、充电转开机确认、中断清理、rootfs 最低好块数检查和 SPI 调频失败检查 |
-| [bmc_fw](../buildroot-next/package/epass-bmc-firmware/epass-bmc-firmware.mk) | `52d4cab` | 用户卷迁移等待窗口、启动计数、关机重试和分区升级保护 |
+| [uopbridge](../buildroot-next/package/uopbridge/uopbridge.mk) | `79a9d4f` | 从统一首级进入齿轮救援，绘屏前启用指令缓存 |
+| [srgnboot](../buildroot-next/package/srgnboot/srgnboot.mk) | `cc8f53e` | 统一正常启动与救援，按需从 SPI0 读取开机图并逐页校验 |
+| [bmc_fw](../buildroot-next/package/epass-bmc-firmware/epass-bmc-firmware.mk) | `0ee8b81` | 新旧分区兼容、单份开机图、分页传输和独立过渡固件 |
+| [epass_applications](../buildroot-next/package/epass_applications/epass_applications.mk) | `392bdc4` | 音乐播放器局部刷新、音频写入等待及菜单内切歌的滚动控制 |
 
 核对已有产物时，将 `output/images/esp/manifest.json` 的 `srgnboot_sha256` 与 `output/images/srgnboot.bin` 的 SHA-256 对照。清单的 `source_revision` 指向 BMC 源码。覆盖构建时 `source_url` 为 `local-override`，另看 `source_dirty` 与 `source_tree_sha256`。无 Git 元数据时提交和修改状态为空，仍有源码摘要。安装及发布时还会核对应用描述、版本和 `app_elf_sha256`。[镜像与内嵌固件检查](../buildroot-next/package/epass-bmc-firmware/build.py)
 

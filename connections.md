@@ -24,7 +24,7 @@ Android 已连接时，在「设备 → 断开连接」或「设备 → 调试�
 
 APP 管理接口将 D1s SID 的四个小端字格式化为 `EP-` 加 32 位十六进制序列号。维护引导的 DFU 和 WebUSB 外设桥使用相同序列号，允许浏览器按板匹配分别授权的设备。ROM FEL 没有序列号，必须重新选择，主机写入前复核芯片。仅刷 NAND 时，DFU 结束后直接请求正常启动。组合更新则切至预装的外设桥。
 
-[系统更新](https://epnext.iccmc.cc/system) 可更新 BMC 活动应用槽，支持与 NAND 分区和开机图一起提交。[开机 Logo](https://epnext.iccmc.cc/studio) 可读取首级容量、写入自定义图，也可在网页端「创作 → 开机 Logo → 恢复默认启动界面」清除自定义图。网页与 CLI 共享 Buildroot 的 `uopbridge/bridge-srgncity.bin`。网页单独写外设从 FEL 入口偏移 20 进入，组合更新在 Mostima 标志中置位 bit 5，详见[桥描述符和入口](https://github.com/rhodesepass/uopbridge/blob/d4c8144dab6c297c4c97230bb1e395eadf87a1b9/README.md#单一桥镜像)。
+[系统更新](https://epnext.iccmc.cc/system) 可更新 BMC 活动应用槽，支持与 NAND 分区和开机图一起提交。[开机 Logo](https://epnext.iccmc.cc/studio) 可读取首级容量、写入自定义图，也可在网页端「创作 → 开机 Logo → 恢复默认启动界面」清除自定义图。网页与 CLI 共享 Buildroot 的 `uopbridge/bridge-srgncity.bin`。网页单独写外设从 FEL 入口偏移 20 进入，组合更新在 Mostima 标志中置位 bit 5，详见[桥描述符和入口](https://github.com/rhodesepass/uopbridge/blob/79a9d4f9127947e6494b95ff5fff8a4d9c9889f7/README.md#单一桥镜像)。
 
 网页端「工具 → 首次刷机」可直接从 FEL 启动，使用线上固件重装并清空系统盘和 BMC，支持填写型号。操作范围与启动复核见[网页端首次刷机](flashing.md#网页端首次刷机)。
 

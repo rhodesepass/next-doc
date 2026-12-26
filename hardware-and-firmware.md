@@ -38,7 +38,7 @@ SPI1 四线总线使用 PD10 作 CS、PD11 作 CLK，IO0～IO3 依次为 PD12、
 - 普通关机或充电结束请求被接受后，C3 等待 300 ms 再停网断电。若停 Wi-Fi 失败，保持供电，每隔 300 ms 重试。成功停网后阻止重新连接和扫描，直至主电源再次开启。D1s 复位取消上轮普通关机，已确认的 `CHARGE_DONE` 仍有效。[电源与 Wi-Fi 控制](../packages/bmc_fw/main/bmc_power.c)
 - 重复执行 `otg-on` 会复核 BQ25601 的 VBUS 来源和升压故障。若芯片已退出 OTG，命令报错并尝试恢复充电配置。读状态失败或出现升压故障时，尝试同时关闭充电和 OTG。用 `charger-status` 核对模式和外电状态。[OTG 控制](../packages/bmc_fw/main/bq25601.c)
 
-进入普通启动后，首级通过 I²C 查询 FR4 侧键板版本，按需经 SPI0 从 BMC 获取 CH32 固件，校验、写入并重读版本。电脑端可用 `epntool package list` 查询触控版本和更新结果。工位使用 `host-wch-riscv-toolchain` 提供的 WCH OpenOCD 和 [uopbridge](https://github.com/rhodesepass/uopbridge/blob/d4c8144dab6c297c4c97230bb1e395eadf87a1b9/README.md) 进行整片回读，按桥的 USB 序号和位置选择目标。
+进入普通启动后，首级通过 I²C 查询 FR4 侧键板版本，按需经 SPI0 从 BMC 获取 CH32 固件，校验、写入并重读版本。电脑端可用 `epntool package list` 查询触控版本和更新结果。工位使用 `host-wch-riscv-toolchain` 提供的 WCH OpenOCD 和 [uopbridge](https://github.com/rhodesepass/uopbridge/blob/79a9d4f9127947e6494b95ff5fff8a4d9c9889f7/README.md) 进行整片回读，按桥的 USB 序号和位置选择目标。
 
 ## 背光与放电电量
 
