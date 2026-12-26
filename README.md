@@ -43,4 +43,5 @@ git clone https://github.com/rhodesepass/next-doc.git next-doc
 - **改供电、触摸、BMC 通信或查板图**：[硬件与固件](hardware-and-firmware.md)。先确认板型，再对照设备树、引脚表和固件接口。
 - **改手机管理、无线文件或投屏**见[连接与客户端](connections.md)。排查[文件管理](connections.md#android-文件管理)和[擦身名册同步](connections.md#擦身名册同步与故障排查)时，可从[主机回归测试](testing.md#无线文件与管理器)开始。
 - **修改内核或排查显示、视频和 DMA 问题**见 [D1s Linux 移植与驱动](linux.md)，包括 IOMMU、CMA、启动画面交接和外设驱动对照表。
+- **电脑使用通行证的 BLE** 见[蓝牙适配器](connections.md#蓝牙适配器)和 [SPI0 HCI 通道](linux.md#spi0-蓝牙控制器)。
 - **查阅规格与配置**见 [参考文件](references/README.md)，包括芯片手册、板型说明、发布配置及工位自检入口。

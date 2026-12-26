@@ -218,6 +218,25 @@ out=$(mktemp -d)
 cc -D_GNU_SOURCE -Wall -Wextra -Werror -Isrc tests/test_manager.c src/aio_log.c src/ctl_sock.c -o "$out/test_manager" && "$out/test_manager"
 ```
 
+## 蓝牙适配器联调
+
+先准备同一版 C3、内核、USB 服务和主界面。开发树尚未锁版时在 Buildroot 的 `local.mk` 将 `EPASS_BMC_FIRMWARE_OVERRIDE_SRCDIR`、`USB_AIO_HANDLER_OVERRIDE_SRCDIR` 和 `EPASS_DRM_APP_OVERRIDE_SRCDIR` 分别指向对应工作树的 `packages/bmc_fw`、`packages/usb_aio_handler` 和 `packages/drm_app_neo`。保留 BMC 的构建目录排除规则。内核需从包含补丁的构建树重新解包并构建，已有源码只做 `linux-rebuild` 不会应用补丁。
+
+1. 在通行证上切到「管理 APP」，确认 BMC 的 `boot_ready` 为 1。需要单独检查 SPI 时，在已配置的 Buildroot 树交叉编译[测试程序](../buildroot-next/board/rhodesisland/epass-next/tests/hci_probe.c)，用 `epntool usb put` 传到板上临时目录后运行。程序会短暂接管蓝牙，验证互斥、畸形包、短读重试、控制器信息、兼容查询、超时归还和再次打开。关闭后分别用 `epnbmc ble ble-adv-status` 和 `epnbmc pass-status` 核对管理与擦身两组广播。无连接且允许管理广播时，前者应显示 `advertising=1` 和 `pending=0`。还要用另一台扫描器确认管理广播可见并可重连，擦身正常不足以证明手机管理已恢复。
+2. 在电脑上运行 `bluetoothctl list` 记录已有控制器。按[蓝牙适配器](connections.md#蓝牙适配器)切换后，用 `lsusb -t` 确认 `btusb`，再进入 `bluetoothctl`，用 `list` 确认新增的控制器并用 `select <地址>` 选中它。依次执行 `power on`、`scan le` 和 `scan off`，核对已知测试广播。只看到 USB 枚举无法证明射频工作正常。
+3. 选择可连接的测试外设，检查 GATT 服务发现和读写。若需配对，另测配对、断开后重连。切换回「管理 APP」并确认 `epntool usb devinfo`、手机蓝牙管理和擦身收发恢复，再分别测试拔线、空闲挂起、服务异常退出和已有手机连接时的拒绝行为。
+
+### 在电脑上查看 S3 短帧
+
+在 Linux 电脑上使用带 `python3-dbus` 和 `python3-gi` 的系统 Python。从 Buildroot 仓库根目录运行下列命令。脚本默认沿 sysfs 查找开发版 USB 设备 `1d6b:0207` 下的控制器。未找到时会退出，不会自动改用电脑的蓝牙。若当前终端已持有硬件锁，可直接执行第二行的 Python 命令。其他会话持锁时，请等它释放。
+
+```sh
+flock -n /tmp/epassnext-hw.lock \
+    /usr/bin/python3 board/rhodesisland/epass-next/tests/hci_s3.py
+```
+
+把 S3 设为发送短帧，等待出现 `ESP32-S3 短帧测试卡` 和 `CRC16 OK`。下一行是厂商编号 `0xe9a5` 和 71 字节数据。按 Ctrl+C 停止，或加 `--once --seconds 20` 限时收一帧。脚本只处理 BlueZ 本次上报的数据，相同的广播可能被控制器合并。要对照原有适配器，可在确认编号后加 `--adapter hci0`。该结果仅说明原有适配器收到了 S3，不能用作通行证转发的证据。
+
 ## 系统已启动，用 USB 留存状态
 
 在已核对机型和物理端口、设备处于 APP 管理模式时，从 `buildroot-next/` 载入主机环境。以下重定向都在主机执行，测试结束后日志留在 `$out`。

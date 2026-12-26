@@ -10,6 +10,14 @@ BOE 面板和 sun4i DRM 驱动内建。DSI 使用 mixer → TCON 路由，TCON T
 
 视频引擎的 MBUS QoS 在正常启动时由首级设为 3。data 卷的 UBIFS 使用 `bulk_read` 加快连续读。用户态通过 DRM/KMS、V4L2 m2m、TinyALSA 和 USB gadget configfs 使用板级驱动。musl 的 XTheadVector 字符串实现按 4 KiB 页做向量搜索，拷贝使用 e8/m4。
 
+## SPI0 蓝牙控制器
+
+[补丁 0063](../buildroot-next/board/rhodesisland/epass-next/patches/linux/0063-power-supply-epass-bmc-hci.patch)在原有 `epass_bmc` 驱动中增加独占的 `/dev/epass-bmc-hci`。驱动沿用 SPI0 互斥锁、24 MHz 上限、2052 字节帧、CRC32 和启动代次。默认不开启轮询。USB 服务以 `O_RDWR` 打开设备，触发 C3 接管，关闭文件描述符后释放。主机侧使用 Linux 自带的 `btusb`。
+
+每次读写一个带 H4 类型的包。写入命令或 ACL，读出事件或 ACL。没有可读包或发送暂时受阻时返回 `EAGAIN`，需稍候重试。一次 SPI 交换仍会等待回应。收包缓冲区不足时返回 `EMSGSIZE`，下一次读可取同一包。空闲也要在 5 秒租期内读，通道不提供可读性通知。出现代次变化、超时、格式错误或会话失效时，关闭后重新接管。
+
+运行时 op 10 的负载从偏移 96 开始，请求字 5、响应字 11 给出长度。12 字节包头按小端存放非零会话号、方向内包号（各 32 位）、操作和状态（各 8 位）、H4 长度（16 位）。操作依次为 1 打开、2 启用兼容、3 发送、4 接收、5 关闭。两个方向的包号各从 1 开始，回绕跳过 0，控制操作用 0。同一包超时重试保持包号，C3 对重复发送去重并保留最后一次接收结果。状态 0 至 4 依次表示成功、稍后再试、拒绝、故障和已过期。详见[固件实现](../packages/bmc_fw/main/bmc_hci.c)和[实机检查](testing.md#蓝牙适配器联调)。
+
 ## SPI1 NAND
 
 [补丁 0060](../buildroot-next/board/rhodesisland/epass-next/patches/linux/0060-mtd-spinand-heyangtek-hyf2gq4u.patch)在 Linux 7.3.9 的 HeYangTek 驱动中加入 HYF2GQ4UAACAE 和 HYF2GQ4UADCAE。两种封装都用 `9F 00` 读取 `C9 52`。共 2048 块，每块 64 页，每页 2048 字节数据和 128 字节 OOB。每 512 字节由片内 ECC 纠正最多 14 位。OOB 每组含 8 字节元数据和 24 字节校验码，共四组，首组前两个字节保留给坏块标记。原有 `C9 21` 的 64 字节 OOB 布局保持不变。[规格书第 31–34 页](https://img.eecart.com/dev/file/part/spec/HYF2GQ4UAACAE-HeYangTek.pdf#page=31)

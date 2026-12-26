@@ -58,6 +58,16 @@ HTTPS 在 D1s 应用里链接静态 mbedTLS，使用上述接口作为 BIO。应
 
 C3 经 `network_request` 接受 `net-ap`、`net-sta` 和带会话令牌的 `net-drop`。本地会话持有 `/run/epnetwork.owner` 文件锁。进程异常退出后，主界面下次查询 `net-radio` 时可回收失去持有者的本地会话。令牌不匹配时不会停止新会话。手机管理热点沿用 BLE 所有权机制。切换飞行模式用 `net-flight 1` 和 `net-flight 0`。这些接口依赖同版 BMC、主界面、公共库和副屏。无线状态栏还依赖 `epass-fonts` 的新版图标子集，单独替换 `app_720` 会导致旧字库缺字。
 
+## 蓝牙适配器
+
+用数据线连接 Linux 电脑。在通行证上关闭飞行模式，先结束手机管理、蓝牙输入和升级操作，再选择「设置 → 连接与设备 → USB 模式 → 蓝牙适配器」。这个选项只在 USB 主机已连接且驱动节点可用时出现，每次插线都需要手动选择。接管失败时先确认蓝牙空闲，再核对各组件版本。
+
+电脑通过 `btusb` 和 BlueZ 使用 C3 的低功耗蓝牙。通行证暂停手机蓝牙管理、擦身通信和本机 BLE 输入，USB 管理命令也会断开。退出时在通行证上选择其他 USB 模式或拔线，等待本机蓝牙恢复。请在切换前结束电脑上的 BLE 连接。电脑选择性挂起时仍可能给通行证供电，挂起期间保留适配器。
+
+此模式仅支持 BLE，不提供经典蓝牙或耳机音频。默认使用真实控制器能力。开发者可在启动 USB 服务前设置 `EPASS_HCI_COMPAT=1`，由 C3 对一组经典蓝牙初始化查询和配置作兼容应答，并调整特性位。连接、配对、加密及 LE 的错误按实际结果返回。此开关用于后续兼容性试验，Windows 尚未验收。
+
+部署时先更新 C3 应用，再安装包含 [SPI0 HCI 通道](linux.md#spi0-蓝牙控制器)的内核与配套主界面、USB 服务。旧内核缺少设备节点，旧固件无法处理 op 10。调试方法见[蓝牙适配器联调](testing.md#蓝牙适配器联调)。
+
 ## USB 管理与无线管理
 
 通行证「设置 → 连接与设备 → USB 模式」可预选下次连接使用的模式。服务在 FunctionFS 枚举后恢复 `/root/.epass/epass_usb_mode` 中的选择并显示选单。已有模式时，自动弹出的选单可返回或等 30 秒收起。D1s 拔线后 MUSB 可能仍报告 `configured`，[补丁 0035](../buildroot-next/board/rhodesisland/epass-next/patches/linux/0035-usb-gadget-expose-udc-frame-number.patch)提供帧计数供[服务](https://github.com/rhodesepass/usb_aio_handler/blob/7378f4e3f6f5478a48bbd533dfb31b3fe0a74845/src/manager.c)判断断线，下一次枚举时再恢复模式。
