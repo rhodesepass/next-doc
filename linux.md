@@ -131,11 +131,13 @@ dmesg | grep -Ei 'spi-nand|ubi[01]|ubifs|preinit'
 
 ### SD 卡格式化与换卡
 
-NAND 启动后，板端运行 `sdmount mount` 可补建已挂载卡的 `app` 和 `assets` 目录。热插拔后若主界面尚未就绪，后台先刷新应用清单，再重试通知。[epassctl](../buildroot-next/package/epassctl/0001-bound-ipc-wait.patch) 的本地连接、发送和接收分别限时 2 秒。超时返回非零，请确认主界面已启动后再重试。
+NAND 启动后，板端运行 `sdmount mount` 可补建已挂载卡的 `app` 和 `assets` 目录。挂卡后，`sd-hotplug` 在后台通知主界面。首次通知失败时，先运行 `epass-packages refresh` 刷新应用清单，再依次等待 1、2、3、4、5 秒重试。磁盘序号或挂载号改变时停止旧任务。能读到这两个编号时，同一次挂载已通知成功的重复事件不会再次触发重载。联调时请配套使用支持应答超时的 `epassctl`。
+
+升级时先部署支持后台刷新应用清单的主界面，再部署带超时的 [epassctl](https://github.com/rhodesepass/epassctl/blob/07aed1bd56f49c4eb8f60ccfa5b067b43c7fa2b3/src/ipc_client.c)。旧版主界面扫描大目录时可能超过客户端的等待时间。板端执行 `epassctl app reload_list` 返回 `ok` 表示已接收通知，扫描结束后主界面更新应用列表。安装结果请查询安装作业状态。本地连接、发送和接收分别限时 2 秒。超时返回非零，请确认主界面已启动后再重试。
 
 旧版 SD 启动分区处理只在最后一个独立的 `root=` 参数为 `/dev/mmcblk0p2`，且 `/` 或 `/rom` 确实来自该分区时启用。分区布局与预期不符时停止初始化共享区。
 
-[主程序](https://github.com/rhodesepass/drm_app_neo/blob/ee8212f421651078d7d1785ec319628ac3000bed/src/system/sd_format.c)在进入确认页时读取内核的磁盘序号，确认后复核并获取 `/var/run/sdmount.lock`。重新插拔、换卡、取不到序号或挂载锁被占用时，退出维护页，核对卡后再进入确认。维护页退出时释放挂载锁和热插拔保护。
+[主程序](https://github.com/rhodesepass/drm_app_neo/blob/1a489c4eb78fdc44abfb68cc1c13eda3f903ac41/src/system/sd_format.c)在进入确认页时读取内核的磁盘序号，确认后复核并获取 `/var/run/sdmount.lock`。重新插拔、换卡、取不到序号或挂载锁被占用时，退出维护页，核对卡后再进入确认。维护页退出时释放挂载锁和热插拔保护。
 
 主程序将 `--epass-diskseq` 传给 [BusyBox fdisk](../buildroot-next/board/rhodesisland/epass-next/patches/busybox/0001-check-disk-generation-before-formatting.patch) 和 [dosfstools mkfs.fat](../buildroot-next/board/rhodesisland/epass-next/patches/dosfstools/0001-check-disk-generation-before-formatting.patch)。两个工具对实际打开的写入描述符执行 `BLKGETDISKSEQ`，因此需要随主程序配套部署。旧工具不支持该参数会报错。分区操作开始后拔卡，原卡可能已被部分改写，停止操作无法回滚。
 

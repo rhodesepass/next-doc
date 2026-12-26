@@ -135,7 +135,7 @@ epntool package remove "$APP_ID" --storage sd
 | `/overlay/packages/` | NAND 的 apk 安装根，包含程序和包数据库 | 保留，重新核对兼容性和生效版本 |
 | `/sd/.epass/packages/`、`/sd/app/` | 卡上的 apk 安装根与手动放置的应用 | 不修改，插卡后重新识别 |
 
-构建时将 `/root/app_720` 和 `res/` 一起移入内置主界面组件 `epass-drm-app`，再挂载用户主目录。把首次向导完成标志移至 `/root/.epass/`，[S01app](../buildroot-next/board/rhodesisland/epass-next/overlay/etc/init.d/S01app) 和 [quick_start](https://github.com/rhodesepass/epass-applications/blob/522369ce2dc1a692a7bbb6ee767cbb5c3aaac053/applications/quick_start/src/main.c) 共享同一个标志。保留设置后，系统升级不再触发首次向导。
+构建时将 `/root/app_720` 和 `res/` 一起移入内置主界面组件 `epass-drm-app`，再挂载用户主目录。把首次向导完成标志移至 `/root/.epass/`，[S01app](../buildroot-next/board/rhodesisland/epass-next/overlay/etc/init.d/S01app) 和 [quick_start](https://github.com/rhodesepass/epass-applications/blob/f96f3193fc43a6db005af505a759a43d2700aa96/applications/quick_start/src/main.c) 共享同一个标志。保留设置后，系统升级不再触发首次向导。
 
 ### 首次采用新布局
 
@@ -159,13 +159,13 @@ epntool package export-retired "$NAME" --output "$ARCHIVE"
 tar -tzf "$ARCHIVE"
 ```
 
-工具先在设备 `/overlay` 临时打包，下载并比对两端 SHA-256。设备须留出压缩包空间。检查归档后按需取回个人文件，避免把整个旧 upper、删除标记和系统程序覆盖回当前层。确认不再需要时才运行 `epntool package remove-retired "$NAME" --confirm`。
+工具在设备 `/overlay` 临时打包，分别核对 `tar` 和 `gzip` 的退出状态。下载后比对两端 SHA-256，一致才将文件保存到指定位置。设备须留出压缩包空间。检查归档后按需取回个人文件，避免把整个旧 upper、删除标记和系统程序覆盖回当前层。确认不再需要时才运行 `epntool package remove-retired "$NAME" --confirm`。
 
 [设备菜单的恢复出厂](../buildroot-next/board/rhodesisland/epass-next/storage-recovery.md)先同步临时文件、改名发布清理标志，成功后才请求清理 BMC 配对等数据。看到「恢复出厂已排定，下次开机时执行」后，下次开机会清除系统盘上的个人数据、已安装软件和隔离层，保留 SD 卡。需要的旧件应提前导出。三芯片擦写范围见[空白板与出厂重置](flashing.md#空白板与出厂重置)。
 
 ### 防止系统自己产生旧副本
 
-[应用扫描器](https://github.com/rhodesepass/drm_app_neo/blob/ee8212f421651078d7d1785ec319628ac3000bed/src/apps/apps_cfg_parse.c) 在 D1s 上只读检查入口，避免无条件 chmod 导致整文件复制到 upper。[sync-apps](../buildroot-next/package/epntool/epntool.py) 上传到 `/usr/local/epass-debug/`，调试覆盖会标出来源，可用 `epntool package clear-debug` 撤销，rootfs 换版时自动隔离。构建时重新安装应用前会清理目标应用目录，避免已删除应用残留。
+[应用扫描器](https://github.com/rhodesepass/drm_app_neo/blob/1a489c4eb78fdc44abfb68cc1c13eda3f903ac41/src/apps/apps_cfg_parse.c) 在 D1s 上只读检查入口，避免无条件 chmod 导致整文件复制到 upper。[sync-apps](../buildroot-next/package/epntool/epntool.py) 上传到 `/usr/local/epass-debug/`，调试覆盖会标出来源，可用 `epntool package clear-debug` 撤销，rootfs 换版时自动隔离。构建时重新安装应用前会清理目标应用目录，避免已删除应用残留。
 
 ## 三、统一清单与版本选择
 
@@ -196,7 +196,7 @@ tar -tzf "$ARCHIVE"
 1. 先排除缺文件、校验失败、硬件或 ABI 不匹配的候选。用 ROM 清单中的 ID、包名、类型和应用 UUID 识别系统更新关系，用 `appconfig.json` 的 UUID 识别应用。格式字段 `version` 不参与软件版本比较。软件包版本采用 apk 语义，构建时一并校验 `app_ver`。
 2. 系统包只接受匹配的 NAND 更新。默认选择兼容的较高版本，同版优先 ROM。用户明确确认后允许使用低于 ROM 的系统包，选择记录绑定 rootfs 标识、ROM 版本、包名和目标版本。卸载更新后直接使用 ROM。保留被取代的安装记录，清理时经 apk 检查依赖并卸载，禁止直接删包目录。
 3. 用户包或手动应用与系统包 UUID 冲突时，保留文件并在管理页标出来源，不自动覆盖或替代系统入口。同一用户应用跨盘重复时，沿用用户明确选择，未选择时优先 NAND。拔卡后不把操作转移到另一副本。
-4. 使用选定版本的完整目录启动程序，图标、清单、可执行文件和资源取自同一份包。主界面和服务由监督脚本读取选择结果。[应用启动器](https://github.com/rhodesepass/drm_app_neo/blob/ee8212f421651078d7d1785ec319628ac3000bed/src/apps/apps.c) 负责显示、启动和管理进程。启动早期保留能直接运行的 ROM 主界面与首次向导，包数据库或 SD 异常不阻塞它们。
+4. 使用选定版本的完整目录启动程序，图标、清单、可执行文件和资源取自同一份包。主界面和服务由监督脚本读取选择结果。[应用启动器](https://github.com/rhodesepass/drm_app_neo/blob/1a489c4eb78fdc44abfb68cc1c13eda3f903ac41/src/apps/apps.c) 负责显示、启动和管理进程。启动早期保留能直接运行的 ROM 主界面与首次向导，包数据库或 SD 异常不阻塞它们。
 
 以无线副屏入口的更新为例，假设没有调试覆盖。
 
@@ -223,7 +223,7 @@ tar -tzf "$ARCHIVE"
 
 保留 [sdmount](../buildroot-next/board/rhodesisland/epass-next/overlay/usr/sbin/sdmount) 的单分区 VFAT 挂载和现有 `/sd/app` 手动目录。首版允许自包含的前台应用、游戏和文件打开器选择 SD。主界面、首次向导、后台服务、共享库及预装更新仅用 NAND。
 
-- **打包时**只接受普通文件和目录，统一使用 `root:root`。禁止软硬链接、特殊文件、依赖逐文件权限或扩展属性、大小写折叠后重名、FAT 不可表示的路径及超限文件。不得依赖安装脚本。应用按自身目录找资源，修正[终端串口脚本](https://github.com/rhodesepass/epass-applications/blob/522369ce2dc1a692a7bbb6ee767cbb5c3aaac053/applications/terminal/src/session.c)等写死的路径。[VFAT 挂载和权限规则](https://docs.kernel.org/filesystems/vfat.html)
+- **打包时**只接受普通文件和目录，统一使用 `root:root`。禁止软硬链接、特殊文件、依赖逐文件权限或扩展属性、大小写折叠后重名、FAT 不可表示的路径及超限文件。不得依赖安装脚本。应用按自身目录找资源，修正[终端串口脚本](https://github.com/rhodesepass/epass-applications/blob/f96f3193fc43a6db005af505a759a43d2700aa96/applications/terminal/src/session.c)等写死的路径。[VFAT 挂载和权限规则](https://docs.kernel.org/filesystems/vfat.html)
 - **安装前**由板端复查包内容和目标盘。确认 `/sd` 是当前卡的实际挂载点，不能只检查目录是否存在。用 Linux 的 `STATX_MNT_ID_UNIQUE` 和本次启动标识绑定作业，插拔或重挂后旧作业失效，避免写到 NAND 的空挂载点或另一张卡。
 - **安装后**同时检查退出码、apk 损坏状态、完整文件清单和摘要。失败项标为“待修复”，不发布为可启动。单凭数据库中有记录无法判断安装成功。
 - **拔卡时**中止写入、撤下该卡的应用及扩展名关联。应用运行中若读卡失败，由监督进程处理退出并返回主界面。重新插卡后只刷新本卡，重查未完成的作业。应用应将存档写入 `/root/.epass/` 下的独立子目录，按来源和 UUID 区分。大型可下载资源可留卡上。
@@ -250,6 +250,8 @@ tar -tzf "$ARCHIVE"
 
 [`epntool`](../buildroot-next/package/epntool/epntool_packages.py) 选择 SD 时从设备清单读取 `sdMount`，有 `sdBoot` 时一并传给 `prepare`。上传包还会声明 `bytes`。主机核对返回的 `stage` 必须指向所选盘、本作业的 `image.eppk`。[板端](../buildroot-next/package/epass-packages/src/staging.c) 在准备时检查挂载和启动标识，处理时复核挂载及暂存目录的归属。最多同时保留 64 个未结束或可重试任务。
 
+网页端「设备 → 应用管理 → 安装位置 → SD 卡」同样核对 `sdBoot`、`sdMount` 和目标盘暂存路径。设备重启或更换卡后，在网页端「设备 → 应用管理 → 刷新设备」重新读取目录，再选择应用。
+
 ### 作业回执与修复
 
 不论目标盘，设备都在 `/overlay/persist/packages/jobs/<job>/` 保存 `request.json` 和 `status.json`。选择 NAND 时也在这里暂存 `image.eppk`。**提交后失联先用 `epntool package poll "$JOB" --serial "$APP_SERIAL"` 查询**。只有尚未提交的作业可以用相同的 `job`、`storage` 和 `scope` 发送协议请求 `discard`，它不能撤销安装。 提交后的自动轮询只等待原设备。另开终端查询时应明确指定原设备序列号。
@@ -260,7 +262,10 @@ tar -tzf "$ARCHIVE"
 | `pending=false` 且 `dispatchFailed=true` | 派发或取锁失败，尚未变更软件包。原暂存仍有效时，协议客户端可用原作业号重发相同请求 |
 | 作业中断、记录损坏或找不到记录 | 先刷新清单，核对目标盘目录和实际版本。如仍需变更，用新作业号重新准备 |
 | `applied=true` | 安装或移除命令已成功。若后续失败，先核对目录及服务。已移除时不要重复移除 |
-| `verified=true`、`activated=true` | 分别表示变更通过目录核验、启用和收尾已完成。服务启动脚本成功后仍要确认进程实际运行 |
+| `verified=true` | 变更通过目录核验，开始启用和收尾 |
+| `activated=false` | 服务启动或清除待处理标记失败。已启动候选服务时会先停止并恢复原版本，成功后在消息中说明已回退并核验。先核对恢复标志及目录，按需修复。未进入启用阶段或旧版失败回执可能没有此字段 |
+| `rollbackFailed=true`、`rollbackStage` | 启用失败后的自动回退失败，`rollbackStage` 为 `stop`、`marker`、`refresh`、`start` 或 `verify`。原始错误码保留，候选版本可能仍在运行或待处理标记可能未能保留，请按消息人工检查目录和服务，勿重复执行普通作业 |
+| `activated=true` | 启用和收尾已完成。服务启动脚本成功后仍要确认进程实际运行 |
 | `reloadPending` 或 `cleanupPending` | 前者请重新打开应用列表。后者表示暂存清理未完成，若涉及 SD 卡，插回原卡，在下次准备任务时检查回收结果 |
 
 [安装器](../buildroot-next/package/epass-packages/src/install.c)在变更前写入安装根的 `.pending-<应用标识>`。校验或启用失败时保留标记，重新扫描会停用未完成的副本，系统组件可退回 ROM。已写入的文件不会自动还原。如需同版本修复，选原包和原盘执行 `epntool package repair "$FILE" --storage sd`，系统盘改用 `--storage nand`。板端使用配套 apk 的 `add --reinstall` 离线重装，无需先卸载。
@@ -283,10 +288,10 @@ tar -tzf "$ARCHIVE"
 
 手机安装系统 ZIP 时会写入包内全部 OTA 目标。[主机 OTA](flashing.md#已运行设备的无线-ota) 默认只更新 boot 和 rootfs，可增选 OpenSBI 和 BMC。需要新系统接口的应用延至系统重启后安装。
 
-**以设备当前运行的 BMC 为准。** 写到备用槽的新 BMC 要重启后才生效。分帧更新仅写系统时，当前[电脑工具](../buildroot-next/flasher/bmc_ota.py)、[联调版网页](../packages/bmc_fw/web/ota.js)和[手机管理器](../epass-next-mobile/docs/ota-combine.md)都会检查并清除上轮未提交的 BMC 暂存，提交前再次核对。含 BMC 和 NAND 时，先等 BMC 镜像的 END 确认，再按 `ota-bmc` 成功回执选择命令。
+**以设备当前运行的 BMC 为准。** 写到备用槽的新 BMC 要重启后才生效。分帧更新仅写系统时，当前[电脑工具](../buildroot-next/flasher/bmc_ota.py)、[BMC 离线网页](../packages/bmc_fw/web/ota.js)和[手机管理器](../epass-next-mobile/docs/ota-combine.md)都会检查并清除上轮未提交的 BMC 暂存，提交前再次核对。含 BMC 和 NAND 时，先等 BMC 镜像的 END 确认，再按 `ota-bmc` 成功回执选择命令。
 
-- [Buildroot 默认锁定的 BMC](../buildroot-next/package/epass-bmc-firmware/epass-bmc-firmware.mk) `6e872cc` 不返回 `combine=1`，客户端沿用普通 `ota` 进入 NAND 维护。它只保存布尔挂起标志，无法据此分辨中断的分区。
-- [联调版 BMC](../packages/bmc_fw/main/app_ota.c) 返回 `combine=1` 时，客户端发送 `ota-combine <session> <targets> <sha256>`。绑定本轮 BMC 的非零会话号（8 位小写十六进制）、所选 NAND 分区位图（1 到 7）和 BMC 镜像的 SHA-256。不能夹带、漏写或重复写入目标。绑定失败时停止，不降级重试。已有暂存时普通 `ota` 和 `ota-rescue` 均会被拒绝，请先更新客户端。
+- 旧版 BMC `6e872cc` 不返回 `combine=1`，客户端沿用普通 `ota` 进入 NAND 维护。它只保存布尔挂起标志，无法据此分辨中断的分区。
+- [BMC](../packages/bmc_fw/main/app_ota.c) 返回 `combine=1` 时，客户端发送 `ota-combine <session> <targets> <sha256>`。绑定本轮 BMC 的非零会话号（8 位小写十六进制）、所选 NAND 分区位图（1 到 7）和 BMC 镜像的 SHA-256。不能夹带、漏写或重复写入目标。绑定失败时停止，不降级重试。已有暂存时普通 `ota` 和 `ota-rescue` 均会被拒绝，请先更新客户端。
 
 [Android 管理器](../epass-next-mobile/shared/src/commonMain/kotlin/cc/iccmc/epassnext/wireless/NextOta.kt) 对整包和单镜像使用同一套提交步骤。
 
@@ -300,7 +305,7 @@ tar -tzf "$ARCHIVE"
 
 ### 分区修复和提交回执
 
-中断后先查 BMC 控制命令 `ota-status`。联调版还支持通过已认证的 [Wi-Fi `POST /v1/control`](../packages/bmc_fw/main/bmc_link.c) 发送这条命令。以下按联调版[分帧升级与中断恢复协议](../packages/bmc_fw/docs/ota-recovery.md)判断。
+中断后先查 BMC 控制命令 `ota-status`。BMC 还支持通过已认证的 [Wi-Fi `POST /v1/control`](../packages/bmc_fw/main/bmc_link.c) 发送这条命令。以下按[分帧升级与中断恢复协议](../packages/bmc_fw/docs/ota-recovery.md)判断。
 
 | 字段或阶段 | 判断与处理 |
 | --- | --- |

@@ -12,7 +12,7 @@ USB DFU 和无线 OTA 复用正常启动的 `ePASS next`、`RHODES megatrends` �
 
 仅写系统且没有可预装的桥时，Mostima flags 的 bit 3（`0x08`）请求 srgnboot 在 DFU 正常退出后通过 UART3 发送结束维护帧 `EPASS-DFU-DONE`，由 C3 冷启动 D1s。CLI 使用配套桥时（含仅写 NAND）及网页组合更新使用 bit 4（`0x10`），在首次 FEL 时把外设桥预装到 `0x40110000`。信箱偏移 `0x18` 为 32 位小端长度，随后是 32 字节 SHA-256。两个退出标志互斥。网页在组合更新时另置 bit 5（`0x20`）选择 WebUSB 接口。CLI 保持 bit 5 为零，两端使用同一镜像。srgnboot 在写入前核对桥镜像，完成后以 M 模式从桥偏移 8 进入。交接前的 `EPASS-DFU-NEXT` 通知 BMC 将下次启动模式设回正常启动，不打断当前桥。旧 BMC 首次升级时还可能在外设回读后多枚举一次 FEL。切换失败后回到 FEL 的设备仍需在原端口确认身份。[首级退出路径](../packages/srgnboot/main.c) · [BMC 处理条件](../packages/bmc_fw/main/bmc_debug.c)
 
-联调版 BMC 遇到 OTA 忙、升级保护尚未解除或 BMC 已提交待重启时，会暂存本轮 FEL 收到的完整 NEXT 和 DONE 请求。离开 FEL 或准备休眠就丢弃，不能跨轮使用。[默认锁定的 BMC](../buildroot-next/package/epass-bmc-firmware/epass-bmc-firmware.mk) `6e872cc` 可能直接丢弃忙时的请求。主机仍须等原端口重新枚举，不能用发送成功判断维护已经结束。
+BMC 遇到 OTA 忙、升级保护尚未解除或 BMC 已提交待重启时，会暂存本轮 FEL 收到的完整 NEXT 和 DONE 请求。离开 FEL 或准备休眠就丢弃，不能跨轮使用。主机仍须等原端口重新枚举，不能用发送成功判断维护已经结束。
 
 USB DFU 的下载请求只提供当前块长度。`epntool flash` 和发布包的 `flash.sh` 通过 Mostima 信箱在偏移 `0x0a` 写入 `UI`，从 `0x0c` 起依次写入 opensbi、boot、rootfs 的 32 位小端镜像字节数，未选中的位置填零。首级拒绝写入未选中的分区。OTA 直接使用 BEGIN 帧里的总长度。[USB 信箱](../buildroot-next/flasher/flash.py) · [板端显示](../packages/srgnboot/boot_logo.c)
 
@@ -89,7 +89,7 @@ epntool usb devinfo
 
 先按 [srgnboot 型号表](../packages/srgnboot/nand.c) 核对芯片。支持的 128、256、512 MiB 器件共用一套系统镜像，页大小为 2 KiB，擦除块为 128 KiB。三个系统分区的位置和上限不变，增加的空间归 `data`。USB DFU 用主机注入的首级，正常启动和无线写入用**设备当前 BMC 中的首级**。首次适配新芯片时要配套更新 BMC、boot 和 rootfs。HYF2GQ4U（`C9 52`）需同时具备首级和 Linux 的 75 MHz 一周期采样支持。
 
-普通更新保留用户卷，首次启动可能需要[扩容或校验迁移](boot-and-images.md#已有用户卷自动扩容)。等待迁移完成，勿因首启较慢而执行 `--wipe`。若写 rootfs 时报告 `ENOSPC`，检查该分区可用好块，扩大 data 无法补足。联调版 [srgnboot](../packages/srgnboot/flash.c) 在擦除 rootfs 前按镜像长度和固定卷需求取较大值，24 MiB 系统卷加上 UBI 预留至少需 205 个好块。[Buildroot 默认锁定的首级](../buildroot-next/package/srgnboot/srgnboot.mk) `bf4802c` 只按镜像长度预检。
+普通更新保留用户卷，首次启动可能需要[扩容或校验迁移](boot-and-images.md#已有用户卷自动扩容)。等待迁移完成，勿因首启较慢而执行 `--wipe`。若写 rootfs 时报告 `ENOSPC`，检查该分区可用好块，扩大 data 无法补足。[srgnboot](../packages/srgnboot/flash.c) 在擦除 rootfs 前按镜像长度和固定卷需求取较大值，24 MiB 系统卷加上 UBI 预留至少需 205 个好块。
 
 ### 刷写入口
 

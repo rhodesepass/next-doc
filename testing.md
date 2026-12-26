@@ -75,7 +75,7 @@ python3 buildroot-next/package/epass-tools/tests/test_pass_sync.py -v
 
 ## 联网应用
 
-在工作区根目录运行[网络租约测试](https://github.com/rhodesepass/epass-applications/blob/522369ce2dc1a692a7bbb6ee767cbb5c3aaac053/applications/common/epnetwork/tests/lease.c)。示例使用单独检出的 `epass_applications/`。若只有 Buildroot 已展开的源码，可将 `apps` 改为 `buildroot-next/output/build/epass_applications-<配方提交号>`。
+在工作区根目录运行[网络租约测试](https://github.com/rhodesepass/epass-applications/blob/f96f3193fc43a6db005af505a759a43d2700aa96/applications/common/epnetwork/tests/lease.c)。示例使用单独检出的 `epass_applications/`。若只有 Buildroot 已展开的源码，可将 `apps` 改为 `buildroot-next/output/build/epass_applications-<配方提交号>`。
 
 ```sh
 apps=epass_applications
@@ -88,11 +88,11 @@ cc -std=gnu11 -Wall -Wextra -Werror "$apps/applications/common/epnetwork/tests/l
 
 ## 没有接板时，先回放一次主菜单
 
-在 Linux 主机用 SDL 运行主 UI。需要宿主机编译器、SDL2、FFmpeg、FreeType、Fontconfig、libpng 和 libdrm 开发文件。下面从工作区根目录开始，在普通 shell 中构建 PC 程序；交叉编译工具链环境留给板端构建。已有 `drm_app_neo/build_pc/app_pc_720` 时可从第二段开始。[PC 构建配置](https://github.com/rhodesepass/drm_app_neo/blob/ee8212f421651078d7d1785ec319628ac3000bed/CMakeLists.txt)
+在 Linux 主机用 SDL 运行主 UI。需要宿主机编译器、SDL2、FFmpeg、FreeType、Fontconfig、libpng 和 libdrm 开发文件。下面从工作区根目录开始，在普通 shell 中构建 PC 程序；交叉编译工具链环境留给板端构建。已有 `drm_app_neo/build_pc/app_pc_720` 时可从第二段开始。[PC 构建配置](https://github.com/rhodesepass/drm_app_neo/blob/1a489c4eb78fdc44abfb68cc1c13eda3f903ac41/CMakeLists.txt)
 
 ```bash
 cmake -S drm_app_neo -B drm_app_neo/build_pc -DTARGET_PC=ON
-cmake --build drm_app_neo/build_pc --target app_pc_720 -j
+CPATH="$PWD/buildroot-next/board/rhodesisland/epass-next/src${CPATH:+:$CPATH}" cmake --build drm_app_neo/build_pc --target app_pc_720 -j
 ```
 
 ```bash
@@ -106,14 +106,14 @@ file "$out/menu.bmp"
 
 从播放态开始，1500 毫秒时按住模拟机身键 100 毫秒再松开，4500 毫秒时写出 720×1280 的 BMP 并退出。打开图片应看到主菜单；若只见背景，先对照日志里的 `[sdl] autokey`、UI 初始化和 `EPASS_SHOT saved`。工作目录会影响 `./pcdata` 素材及设置。 [本例输出（PNG）](references/sdl-menu-720.png)
 
-`EPASS_AUTOKEY` 接受按时间排列的 `毫秒:键名[:持续毫秒]` 序列，逗号分隔；键名为 `end`、`left`、`right`、`enter`、`esc`。例如 `1500:end:100,2600:right,3500:enter` 可打开菜单、移动焦点并选择。需要检验按键逻辑时，把预期页面、焦点或退出码也写进断言。项目已有对比两次截图、检查模态窗口和长短按的 [SDL 输入回归脚本](https://github.com/rhodesepass/drm_app_neo/blob/ee8212f421651078d7d1785ec319628ac3000bed/scripts/test_sdl_input.py)；它要求同时构建 Debug 版 360 和 720 两个目标，并安装 Python Pillow。
+`EPASS_AUTOKEY` 接受按时间排列的 `毫秒:键名[:持续毫秒]` 序列，逗号分隔；键名为 `end`、`left`、`right`、`enter`、`esc`。例如 `1500:end:100,2600:right,3500:enter` 可打开菜单、移动焦点并选择。需要检验按键逻辑时，把预期页面、焦点或退出码也写进断言。项目已有对比两次截图、检查模态窗口和长短按的 [SDL 输入回归脚本](https://github.com/rhodesepass/drm_app_neo/blob/1a489c4eb78fdc44abfb68cc1c13eda3f903ac41/scripts/test_sdl_input.py)；它要求同时构建 Debug 版 360 和 720 两个目标，并安装 Python Pillow。
 
 ## 按改动选择测试
 
 应用包管理器的[发布检查](../buildroot-next/package/epass-packages/README.md#检查应用目录发布)包括制包解包、并发导入、组件和清单切换、无线读取。默认查找 `packages/srgnboot` 下的 `sha256.c` 与 `sha256.h`。源码单独存放时，用 `SRGNBOOT_DIR` 指向包含这两个文件的目录。
 
 - **擦身总开关**可用 `ctest --test-dir drm_app_neo/build_pc -R streetpass --output-on-failure` 回放两个主题下的取消、长按返回、首次开启和再次开启，覆盖先建名片与先开总开关两种顺序。运行 SDL 程序时设置 `EPASS_STREETPASS_NEW=1` 可模拟未创建名片、尚未确认的设备。控制器端执行 `python3 packages/bmc_fw/tests/test_bmc_pass.py`。
-- **改主程序逻辑**：在工作区根目录执行 `cmake --build drm_app_neo/build_pc -j`，再执行 `ctest --test-dir drm_app_neo/build_pc --output-on-failure`。用 `ctest --test-dir drm_app_neo/build_pc -N` 可以查看这个构建树登记了哪些用例。列表布局和菜单渲染还可用项目单列的 `check_catalog` 目标。[主程序测试入口](https://github.com/rhodesepass/drm_app_neo/tree/ee8212f421651078d7d1785ec319628ac3000bed/tests)
+- **改主程序逻辑**：在工作区根目录执行 `cmake --build drm_app_neo/build_pc -j`，再执行 `ctest --test-dir drm_app_neo/build_pc --output-on-failure`。用 `ctest --test-dir drm_app_neo/build_pc -N` 可以查看这个构建树登记了哪些用例。列表布局和菜单渲染还可用项目单列的 `check_catalog` 目标。[主程序测试入口](https://github.com/rhodesepass/drm_app_neo/tree/1a489c4eb78fdc44abfb68cc1c13eda3f903ac41/tests)
 - **改独立应用**时先在主机用 `-DBUILD_TESTING=ON` 配置 epass_applications，构建后运行 `ctest --test-dir "$BUILD" --output-on-failure`。`app_runtime` 测试信号、资源路径和设置存储，`app_ui` 用模拟 HAL 测试 LVGL、输入、双缓冲提交和异常清理。再用[独立 SDK 示例](applications.md#用-sdk-编写原生应用)检查编译和制包。首次设置、读卡、硬解、真实按键和显示时序按[用户态部署](applications.md)上板复测。
 - **改刷机工具或镜像**：在工作区根目录用 `python3 buildroot-next/package/epntool/test_epntool.py` 和 `python3 -m unittest discover -s buildroot-next/flasher/tests -p 'test_flash*.py'` 验证目标选择、桥接、写入和回读逻辑。再对计划使用的参数执行 `--dry-run` 并确认分区。写后按[刷写与回读](flashing.md)比对摘要，重启后再查实际功能。
 - **改触摸或显示**：先用[板端输入回放](input-testing.md)复现手势，再取[板端截图](screen-capture.md)核对界面。电极灵敏度、面板亮度、闪烁、撕裂和物理拔插需要在实物上观察；截帧只能说明采样时可读的缓冲内容。
@@ -173,12 +173,14 @@ epntool usb exec --shell-timeout 280000 /tmp/ime-mem-check
 
 ## USB 服务恢复与测试
 
-联调「管理 APP」上传时，从工作区根目录进入 `packages/usb_aio_handler/`，按[组件回归说明](../packages/usb_aio_handler/README.md#管理-app-模式的文件上传)运行管道测试。核对已有 `.part` 保持原样、两个编号不能抢占同一目标或暂存、其他目录可并行上传、取消或断开后可重新上传。分别验证同一偏移的分块重发和相邻两个内容相同的分块。
+联调「管理 APP」上传时，从工作区根目录进入 `usb_aio_handler/`，按[组件回归说明](../usb_aio_handler/README.md#管理-app-模式的文件上传)运行管道测试。核对已有 `.part` 保持原样、两个编号不能抢占同一目标或暂存、其他目录可并行上传、取消或断开后可重新上传。分别验证同一偏移的分块重发和相邻两个内容相同的分块。
+
+用尚不存在的文件作为目标，发出首块后暂停。分别尝试直接创建同名目录、递归创建该路径下的子目录，以及通过目录别名创建同名目录。三次应答均应包含 `upload target busy`。再用递归创建命令复用已有父目录并新建同级目录，确认上传仍能完成。另起一次带偏移上传，在首块确认后的进度回调中模拟用户中断，核对旧文件未变且能立即重传。若在 USB 收发途中中断，应先重建连接再试。
 
 在已配置的 `buildroot-next/` 中，可给本次构建指定包含修复的干净工作副本。覆盖会跳过包内补丁，先确认所需改动都在该版本中。主机和目标包的源码路径应一致，版本都显示为 `custom`。
 
 ```sh
-src=$(realpath ../packages/usb_aio_handler)
+src=$(realpath ../usb_aio_handler)
 make -s -j16 USB_AIO_HANDLER_OVERRIDE_SRCDIR="$src" printvars \
     VARS='USB_AIO_HANDLER_VERSION HOST_USB_AIO_HANDLER_VERSION USB_AIO_HANDLER_OVERRIDE_SRCDIR HOST_USB_AIO_HANDLER_OVERRIDE_SRCDIR'
 make -j16 USB_AIO_HANDLER_OVERRIDE_SRCDIR="$src" usb_aio_handler-rebuild host-usb_aio_handler-rebuild
@@ -186,16 +188,16 @@ make -j16 USB_AIO_HANDLER_OVERRIDE_SRCDIR="$src" usb_aio_handler-rebuild host-us
 
 实机测试前检查正在运行的 `/proc/<pid>/exe` 和电脑端 `usbaiohost` 的来源。已安装的 USB 组件可能覆盖系统自带版本。`epntool usb hello` 的 `file_put=offset-sha256` 只表示设备支持带偏移上传，仍需核对两端版本和实际使用的上传协议。见[两种 USB 模式](connections.md#usb-管理与无线管理)。
 
-在设备本地运行 `usbaioctl status`。进程退出由 [S99usbaio](../buildroot-next/board/rhodesisland/epass-next/overlay/etc/init.d/S99usbaio) 监管。进程仍在运行时，按 [manager](https://github.com/rhodesepass/usb_aio_handler/blob/8b9a57a941617fa1d27fbb1d282b0b2003da6288/src/manager.c) 返回的状态区分：
+在设备本地运行 `usbaioctl status`。进程退出由 [S99usbaio](../buildroot-next/board/rhodesisland/epass-next/overlay/etc/init.d/S99usbaio) 监管。进程仍在运行时，按 [manager](https://github.com/rhodesepass/usb_aio_handler/blob/7378f4e3f6f5478a48bbd533dfb31b3fe0a74845/src/manager.c) 返回的状态区分：
 
 - `state=RETRYING func=-` 表示 gadget 初始化失败或 greeter 未能启动。服务按 2、4、8、16、30 秒的间隔重试，之后每 30 秒一次。收到 `menu` 时立即尝试一次，成功后才受理选单请求。
-- `state=NONE func=-` 表示已执行 `usbaioctl none`。定时重试和 `menu` 都不会重新绑定控制器。[终端串口会话](https://github.com/rhodesepass/epass-applications/blob/522369ce2dc1a692a7bbb6ee767cbb5c3aaac053/applications/terminal/serial-session.sh)在切回外设角色后恢复原功能。如果进入会话前处于重试状态，则执行 `resume`。
+- `state=NONE func=-` 表示已执行 `usbaioctl none`。定时重试和 `menu` 都不会重新绑定控制器。[终端串口会话](https://github.com/rhodesepass/epass-applications/blob/f96f3193fc43a6db005af505a759a43d2700aa96/applications/terminal/serial-session.sh)在切回外设角色后恢复原功能。如果进入会话前处于重试状态，则执行 `resume`。
 - `state=DISPLAY func=-` 表示 USB 副屏占用控制器或正在清理残留。服务等待副屏专用锁释放，清理成功后恢复投屏前的功能。服务中途重启则在锁释放后回到 greeter。可在设备本地检查 `/sys/kernel/config/usb_gadget/epass-display/UDC` 和 `/dev/ffs-display`。锁文件会保留，不能用文件存在与否判断占用。
 
 在工作区根目录运行以下主机测试，模拟绑定失败、功能回退失败、重试和主动释放，并用 SIGKILL 终止持有副屏锁的测试子进程。测试替代了 USB 硬件和界面 IPC，实际枚举仍需上板验证。
 
 ```sh
-cd packages/usb_aio_handler
+cd usb_aio_handler
 out=$(mktemp -d)
 cc -D_GNU_SOURCE -Wall -Wextra -Werror -Isrc tests/test_manager.c src/aio_log.c src/ctl_sock.c -o "$out/test_manager" && "$out/test_manager"
 ```
@@ -220,8 +222,8 @@ epntool usb exec dmesg >"$out/dmesg.txt"
 
 ## 启动太早或 USB 会重新枚举时
 
-板端 `epnbmc fel` 发出一次性重启请求，有效期最长 30 秒。派生或执行重启命令失败会撤销请求。命令返回成功后仍需由主机核对原端口的 FEL 枚举。
+板端 `epnbmc fel` 通过 BMC 请求重启到 FEL。派生进程、重定向或执行重启命令失败时会撤销请求。重启命令正常返回后，如果系统仍运行了 30 秒，看护进程会撤销请求。兼容命令 `mstm-fel` 也调用 `epnbmc fel`，不再单独写 RTC。两个入口共用互斥锁，已有请求时请等待该次操作结束。主机需在原 USB 端口核对 FEL 枚举，再执行下一步。
 
-主机 `epntool monitor` 会在订阅前设置串口和日志的历史游标。若出现缓冲区覆盖提示，先核对丢失字节数，再缩短采集间隔或降低输出速率。
+新版主机 `epntool monitor` 先订阅两路通知，再分别处理 APP 串口和 BMC 日志。每路静默 300 毫秒后请求历史，订阅初期已收到的片段不会另行显示。若已收到至少 4096 字节，或订阅就绪后 2 秒内仍在持续输出，则保留已收数据并继续实时显示，该路不再请求更早的历史。遇到历史缺失时，先核对丢失字节数，再缩短采集间隔或降低输出速率。
 
 选用独立通道。开发机运行 `epntool monitor --mac <设备BLE地址> --log-dir ./logs`，一个 BLE 连接同时采集 D1s UART 和 BMC 日志。上窗格可输入 APP 串口命令，下窗格显示 BMC 日志；`Ctrl-a d` 结束采集。对照故障前后最后一条 APP 消息、BMC 复位/电源事件及重新枚举时间。设备操作存在互斥，刷写若报告占用，应结束相应 monitor 会话。手机端也有「诊断采集」入口，该操作会在订阅日志后复位 APP，适合专门采集启动过程。[monitor 行为](../buildroot-next/package/epntool/README.md) · [手机诊断采集](../epass-next-mobile/README.md)

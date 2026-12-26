@@ -4,7 +4,7 @@
 
 下文按 `srgncity` 平台的 **R0.5 固件配置**说明接口。更换主板版本时，逐项对照[主板原理图](../epass-next/pcb/mainboard/pcb.kicad_sch)、[BMC 子图](../epass-next/pcb/mainboard/bmc.kicad_sch)、[实际 GPIO 配置](../packages/bmc_fw/sdkconfig)和[平台设备树](../buildroot-next/board/rhodesisland/epass-next/devicetree/linux/base/devicetree-srgncity.dts)。设备树的 `model` 来自 [BMC NVS](../packages/bmc_fw/main/identity.h)，修改型号不会切换引脚或 BOE 720×1280 面板配置。
 
-Buildroot 配方锁定 srgnboot `bf4802c`、BMC `6e872cc`。文中「联调版」指工作区 `packages/srgnboot` 的 `d326e01` 和 `packages/bmc_fw` 的 `17eebed` 及工作树修改。已有设备请先[核对镜像来源](boot-and-images.md)。
+下文对应 Buildroot [首级配方](../buildroot-next/package/srgnboot/srgnboot.mk)和 [BMC 配方](../buildroot-next/package/epass-bmc-firmware/epass-bmc-firmware.mk)指定的版本。使用本地源码或已有设备时，请先[核对镜像来源](boot-and-images.md)。
 
 ## 三颗处理器
 
@@ -23,7 +23,7 @@ SPI1 四线总线使用 PD10 作 CS、PD11 作 CLK，IO0～IO3 依次为 PD12、
 ## 按链路查问题
 
 - **D1s SPI0 ↔ C3**。D1s 是主机。上电时 C3 模拟 SPI NAND，向 D1s BootROM 提供内嵌的正常首级或救援首级。救援首级经 `BI01` 取得板级信息、BLE 标识与触发原因，显示英文恢复指引及黄色齿轮并枚举 `uopbridge` USB 桥。C3 预置 `serve_fel`，保持 BLE 救援态在线（`RESCUE | PAIRABLE`）。D1s 和 C3 分开累计启动失败。C3 自身早期启动失败计数达到 3 时，[ESP bootloader](../packages/bmc_fw/bootloader_components/bmc_rescue/hooks.c) 会请求 ESP ROM 下载。Linux 接管后，`epass,bmc` 驱动复用 SPI0 做状态、控制、`ble_request`、文件、时间和数据流交换。运行期 SPI 出错时先区分是否已完成启动握手，以及问题发生在哪类请求。[首级服务](../packages/bmc_fw/main/spl_nand.c) · [运行期 SPI](../packages/bmc_fw/main/bmc_runtime.c) · [Linux 板级补丁](../buildroot-next/board/rhodesisland/epass-next/patches/linux) · [BLE 配对与救援协议](../packages/bmc_fw/docs/ble-pairing.md)
-- **主机或手机 ↔ C3 ↔ Linux 文件系统**。Wi-Fi HTTP 和加密 BLE 的文件请求经 C3、SPI、内核 `/dev/epass-bmc-files` 到 Linux 的 [epnfiles](../buildroot-next/board/rhodesisland/epass-next/src/epnfiles.c) 服务。BLE 普通上传限制每块写入的结束偏移不超过 65536 字节，读取和列目录可以分多次进行。锁定版可用操作 5 在已有父目录下创建单级文件夹。联调版还允许操作 20 排他创建暂存并绑定同目录目标，两个路径合计最多 1916 字节。操作 21 提交、22 取消，只传暂存路径。此功能需配套使用 Buildroot 工作树的[上传检查](../buildroot-next/board/rhodesisland/epass-next/src/epnfiles_upload.h)。排查时核对 [C3 请求白名单](../packages/bmc_fw/main/ble_files.h)、[S98epnfiles](../buildroot-next/board/rhodesisland/epass-next/overlay/etc/init.d/S98epnfiles) 和目标挂载点。手机选择蓝牙或 Wi-Fi 的条件见 [Android 文件管理](connections.md#android-文件管理)。系统镜像走独立的维护链路。
+- **主机或手机 ↔ C3 ↔ Linux 文件系统**。Wi-Fi HTTP 和加密 BLE 的文件请求经 C3、SPI、内核 `/dev/epass-bmc-files` 到 Linux 的 [epnfiles](../buildroot-next/board/rhodesisland/epass-next/src/epnfiles.c) 服务。BLE 普通上传限制每块写入的结束偏移不超过 65536 字节，读取和列目录可以分多次进行。可用操作 5 在已有父目录下创建单级文件夹。也可用操作 20 排他创建暂存并绑定同目录目标，两个路径合计最多 1916 字节。操作 21 提交、22 取消，只传暂存路径。此功能需配套使用 [上传检查](../buildroot-next/board/rhodesisland/epass-next/src/epnfiles_upload.h)。排查时核对 [C3 请求白名单](../packages/bmc_fw/main/ble_files.h)、[S98epnfiles](../buildroot-next/board/rhodesisland/epass-next/overlay/etc/init.d/S98epnfiles) 和目标挂载点。手机选择蓝牙或 Wi-Fi 的条件见 [Android 文件管理](connections.md#android-文件管理)。系统镜像走独立的维护链路。
 - **D1s UART3 ↔ C3**。控制台在 `ttyS3`，8N1。早期首级、FEL 和维护使用 115200 baud。正常启动时，首级与 C3 在 SPI0 协商成功后将 Linux 控制台切到 500000 baud，协商失败则保留 115200。[切速握手](../packages/srgnboot/maintenance.c) · [设备树更新](../packages/srgnboot/payload.c)。C3 转发 APP 串口，BLE 调试、控制、文件浏览与 OTA 均经 `0x0a` 应用层配对握手并由 AES-128-GCM 加密后访问，可分别读取 APP 控制台和 BMC 自身日志。复位和启动模式由板级控制路径处理，串口调试不要切换 RTS/DTR。[调试工具](../packages/bmc_fw/tools/bmc_ble.py) · [BMC 串口与 BLE 服务](../packages/bmc_fw/main/ble_debug.c) · [BLE 安全协议](../packages/bmc_fw/docs/ble-pairing.md)
 - **C3 I²C ↔ BQ25601，C3 ADC ← 电池分压**。BMC 配置充电器并读取充电阶段和故障位，结合电池电压估算电量及充满时间。Linux 通过 SPI 获取同一快照，经 `/sys/class/power_supply/epass-bmc/` 提供给界面。排查充电时分别看输入限流设定、充电电流设定、芯片状态和 ADC 电压；需要实际电流时用仪表测量。[充电器驱动](../packages/bmc_fw/main/bq25601.c) · [电量估算](../packages/bmc_fw/main/bat_gauge.c)
 - **D1s I²C2 ↔ CH32**。总线为 100 kHz，从地址 `0x2a`，PG5 接低电平有效中断。协议 v1 使用 64 字节快照（寄存器 `0x00`）、序号及确认寄存器（`0x80`），位置范围 0–1023。修改帧格式须同步触控固件和 Linux 解码，Buildroot 在编译前会对照协议。调侧键先区分设备是否应答、快照序号是否推进、evdev 是否收到事件。[协议头](../buildroot-next/board/rhodesisland/epass-next/src/touch_protocol.h) · [构建时协议检查](../buildroot-next/package/ch32-touch-firmware/manifest.py)
@@ -32,7 +32,7 @@ SPI1 四线总线使用 PD10 作 CS、PD11 作 CLK，IO0～IO3 依次为 PD12、
 
 关机后，C3 记录 BQ25601 的外电状态。GPIO2 中断也可能来自充满或故障，C3 读取 REG08 的 PG 位并排除 OTG，确认插入外电才自动唤醒 D1s。接电时还可通过 GPIO0 电源键唤醒。显示结束后 C3 切断 APP 核心和主系统电源，等按键释放后进入深睡。判断[关机充电](boot-and-images.md#关机充电)是否工作，分别检查外电、电池充电状态和 D1s 供电。[唤醒判断](../packages/bmc_fw/main/bmc_sleep.c) · [断电时序](../packages/bmc_fw/main/bmc_runtime.c)
 
-排查**联调版 BMC** 的供电异常时，按阶段检查[启动和电源日志](../packages/bmc_fw/docs/boot-power.md)。
+排查**BMC** 的供电异常时，按阶段检查[启动和电源日志](../packages/bmc_fw/docs/boot-power.md)。
 
 - 按键或关机充电唤醒时，SPI 准备或启动首级失败会让 C3 报错重启。普通上电仍可回退 FEL。无线电功耗管理和调试任务都就绪后才清除 C3 的早期启动失败计数。
 - 普通关机或充电结束请求被接受后，C3 等待 300 ms 再停网断电。若停 Wi-Fi 失败，保持供电，每隔 300 ms 重试。成功停网后阻止重新连接和扫描，直至主电源再次开启。D1s 复位取消上轮普通关机，已确认的 `CHARGE_DONE` 仍有效。[电源与 Wi-Fi 控制](../packages/bmc_fw/main/bmc_power.c)
@@ -48,7 +48,7 @@ SPI1 四线总线使用 PD10 作 CS、PD11 作 CLK，IO0～IO3 依次为 PD12、
 
 [负载模型](../packages/bmc_fw/main/bat_load.c)按 1、3、5、9 档的整机电流估算值进行分段插值。D1s 运行时按 Wi-Fi AP、STA、BLE 连接、擦身扫描、投屏传输和普通文件传输区分负载组合。仅打开投屏会话不会持续算作传输。亮度和无线状态同时变化、采样中断、充电、故障或电压不稳时不学习该次变化。
 
-联调版 BMC 按 NimBLE 读回的实际扫描活动计入擦身负载。`ble-pass-status` 中 `rf_target` 表示目标档位，`rf_scan`、`rf_adv` 分别表示扫描和广播状态。若 `rf=partial`，结合 `rf_scan_err`、`rf_adv_err` 判断哪一侧未生效。[射频状态](../packages/bmc_fw/main/bmc_pass.c) · [负载采样](../packages/bmc_fw/main/bmc_runtime.c)
+BMC 按 NimBLE 读回的实际扫描活动计入擦身负载。`ble-pass-status` 中 `rf_target` 表示目标档位，`rf_scan`、`rf_adv` 分别表示扫描和广播状态。若 `rf=partial`，结合 `rf_scan_err`、`rf_adv_err` 判断哪一侧未生效。[射频状态](../packages/bmc_fw/main/bmc_pass.c) · [负载采样](../packages/bmc_fw/main/bmc_runtime.c)
 
 - 无线负载不变、背光大幅调节且两端均亮屏时，对比切换前后的稳定电压与参考压降，逐步修正背光压降。修正范围为 ±15 mV。
 - 背光不变时，根据负载切换压差和当前电量下的背光参考压降换算等效附加电流。已学过的负载组合直接使用对应估值。未学过时沿用已知子组合中最大的估值，缺少依据时仅用背光基准。额外电流上限为 220 mA。学习前后均需稳定采样，切换后跳过前两次，再检查四次采样的极差是否不超过 10 mV。学习参数经 CRC 校验后可跨深睡保留，其他复位重新学习，不写 NVS。

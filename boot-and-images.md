@@ -2,12 +2,12 @@
 
 ePass Next（srgncity）正常上电依次运行 **D1s BootROM → srgnboot → OpenSBI → Linux → /preinit → BusyBox init → 主程序**。正常启动和无线系统 OTA 使用 ESP32-C3 上 BMC 应用内嵌的首级。USB DFU 则由主机从本次镜像目录注入首级，两者可能版本不同。构建版本由 [epass_next_defconfig](../buildroot-next/configs/epass_next_defconfig) 指定，当前为 Linux 7.3.9、OpenSBI 1.9。镜像脚本使用 Buildroot 传入的内核源码目录编译板级设备树并校验 CH32 协议头。
 
-Buildroot [系统版本](../buildroot-next/board/rhodesisland/epass-next/release-version)为 `2026.12.20.2`。下文按两种源码来源区分启动行为。两项 [local.mk 覆盖](workspace.md#联调首级和-bmc)可分别设置，实际镜像可能混用两列。
+Buildroot [系统版本](../buildroot-next/board/rhodesisland/epass-next/release-version)为 `2026.12.20.2`。下表列出两项配方锁定的功能。[local.mk](workspace.md#联调首级和-bmc) 可分别覆盖它们，已有设备还要核对实际安装的 BMC。
 
-| 组件 | 配方锁定版 | 本次核对的本地联调版 |
+| 组件 | 锁定提交 | 功能 |
 | --- | --- | --- |
-| [srgnboot](../buildroot-next/package/srgnboot/srgnboot.mk) | `bf4802c`，支持多容量 NAND 和 HYF2GQ4U 采样设置 | [`feedf36`](../packages/srgnboot/)，增加充电转开机确认、中断清理、rootfs 最低好块数检查和 SPI 调频失败检查 |
-| [bmc_fw](../buildroot-next/package/epass-bmc-firmware/epass-bmc-firmware.mk) | `6e872cc`，支持用户卷迁移等待窗口 | [`17eebed` 及工作树修改](../packages/bmc_fw/)，更新启动计数、关机重试和分区升级保护 |
+| [srgnboot](../buildroot-next/package/srgnboot/srgnboot.mk) | `feedf36` | 多容量 NAND、充电转开机确认、中断清理、rootfs 最低好块数检查和 SPI 调频失败检查 |
+| [bmc_fw](../buildroot-next/package/epass-bmc-firmware/epass-bmc-firmware.mk) | `52d4cab` | 用户卷迁移等待窗口、启动计数、关机重试和分区升级保护 |
 
 核对已有产物时，将 `output/images/esp/manifest.json` 的 `srgnboot_sha256` 与 `output/images/srgnboot.bin` 的 SHA-256 对照。清单的 `source_revision` 指向 BMC 源码。覆盖构建时 `source_url` 为 `local-override`，另看 `source_dirty` 与 `source_tree_sha256`。无 Git 元数据时提交和修改状态为空，仍有源码摘要。安装及发布时还会核对应用描述、版本和 `app_elf_sha256`。[镜像与内嵌固件检查](../buildroot-next/package/epass-bmc-firmware/build.py)
 
@@ -38,9 +38,9 @@ Buildroot [系统版本](../buildroot-next/board/rhodesisland/epass-next/release
 
 仅本轮启动的 BI01 文本追加独立一行 `charge=1`。首级只在 BMC 引导时消费该字段，保留原始 `srgn,bootinfo`，不改 NVS、`extracmd` 或 Linux 的 `bootargs`。充电时 UI1 交替扫描两块 XRGB8888 帧缓冲，首帧完成后才开背光。首级每 250 ms 发送带 `CHRG` 的 GET，刷新 C3 的 30 秒超时。关屏时用普通 GET 取得本轮启动标识 epoch，再发 `CHARGE_DONE`（op 9）。应答丢失时只在同一 epoch 重试。一旦接受，重发或 D1s 自行复位都不会推迟断电。只显示电量时不发 APP READY，保留启动失败计数。[SPI0 请求](../packages/srgnboot/maintenance.c) · [C3 运行期处理](../packages/bmc_fw/main/bmc_runtime.c)
 
-长按转开机时，首级尽量保持 DSI 连接。**联调版 srgnboot** 还会检查 PLIC 的 LCD0 中断（106）。若仍挂起，先[停止扫描](../packages/srgnboot/boot-common/recovery/display.c)，在 M 模式只使能该路并完成应答，随后恢复中断配置。若重试 16 次仍挂起或收到意外中断号，首级报告开机画面不可用，打印 `FALCON charge-tcon-irq` 并停止本次引导。通过检查才会打印 `FALCON charge-to-boot`。[DrainChargeTcon](../packages/srgnboot/charge.c)
+长按转开机时，首级尽量保持 DSI 连接。**srgnboot** 还会检查 PLIC 的 LCD0 中断（106）。若仍挂起，先[停止扫描](../packages/srgnboot/boot-common/recovery/display.c)，在 M 模式只使能该路并完成应答，随后恢复中断配置。若重试 16 次仍挂起或收到意外中断号，首级报告开机画面不可用，打印 `FALCON charge-tcon-irq` 并停止本次引导。通过检查才会打印 `FALCON charge-to-boot`。[DrainChargeTcon](../packages/srgnboot/charge.c)
 
-C3 首次收到本轮有效的 `boot-screen-lit` 或 `boot-screen-unavailable` 后，撤销充电超时，拒绝迟到的充电关机请求，开始等待普通启动的 30 秒 READY。**锁定版首级**未收到确认时再试一次，仍失败会打印 `bmc-screen-unacknowledged` 并继续。**联调版首级**每隔 50 ms 重试，合计最多 8 次，须确认后才检查触控并装载 FIT。全部失败时打印 `FALCON charge-handoff` 并停止。如果 C3 已收到上报，等待 READY 超时后重试启动。如果一次也没收到，按最后的充电心跳期限关机。[上报与重试](../packages/srgnboot/main.c) · [验收步骤](testing.md#关机充电)
+C3 首次收到本轮有效的 `boot-screen-lit` 或 `boot-screen-unavailable` 后，撤销充电超时，拒绝迟到的充电关机请求，开始等待普通启动的 30 秒 READY。首级每隔 50 ms 重试，合计最多 8 次，须确认后才检查触控并装载 FIT。全部失败时打印 `FALCON charge-handoff` 并停止。如果 C3 已收到上报，等待 READY 超时后重试启动。如果一次也没收到，按最后的充电心跳期限关机。[上报与重试](../packages/srgnboot/main.c) · [验收步骤](testing.md#关机充电)
 
 纯电池开机时，开机图亮起后即可松键。首级已报告无法点屏时，按满 1 秒可松键。过早松键会取消启动。持续按满 5 秒进入齿轮救援。充电画面长按转开机后，先松键再发起下一次长按。
 
@@ -50,7 +50,7 @@ eGON 偏移 `0x78` 是标识 `BI01`，随后的小端 32 位长度为 768。从 
 
 BMC 启动时生成一次配置和小端 32 位累加和。没有自定义图时，用基础镜像校验和加上配置累加和；有图时，同时计入 Logo 的已缓存累加和、头部长度变化和对齐后的 eGON 长度。BootROM 从同一次读取取得配置、Logo 和校验和。SPI0 模拟 NAND 的前六个虚拟副本提供带图首级，最后两个提供裸首级，供 ROM 在前面的副本无法通过校验时继续启动。Linux 的根文件系统参数随系统设备树更新，srgnboot 只追加 `extracmd`。[BMC 生成配置](../packages/bmc_fw/main/bootinfo.c) · [Logo 合成](../packages/bmc_fw/main/boot_logo.c)
 
-自定义 Logo 的 gzip 资产由 256 项小端 ARGB8888 调色板和 480×480 C8 索引组成。联调版 BMC 上电时还会复核最新记录对应的压缩数据 CRC32，失败时本轮使用并报告默认图，保留原记录。电脑端可用 `epntool logo encode --max-bytes` 指定离线预算，`logo set` 接收普通图片时使用设备回复的 `capacity`。编码器按实际 gzip 大小选取色数和采样分辨率，极紧的容量可退化成纯色。[命令和格式](../buildroot-next/package/epntool/README.md#开机-logo)
+自定义 Logo 的 gzip 资产由 256 项小端 ARGB8888 调色板和 480×480 C8 索引组成。BMC 上电时还会复核最新记录对应的压缩数据 CRC32，失败时本轮使用并报告默认图，保留原记录。电脑端可用 `epntool logo encode --max-bytes` 指定离线预算，`logo set` 接收普通图片时使用设备回复的 `capacity`。编码器按实际 gzip 大小选取色数和采样分辨率，极紧的容量可退化成纯色。[命令和格式](../buildroot-next/package/epntool/README.md#开机-logo)
 
 在 Linux 上查看 `cat /proc/device-tree/chosen/srgn,bootinfo`。用 `epnbmc control 'bootinfo-set extracmd=loglevel=7'` 或 `epnbmc control 'bootinfo-set verbose=2'` 写入本机 BMC 的 NVS。用 `epnbmc control 'bootinfo-set verbose='` 恢复默认值 1。配置在 BMC 下次重新启动时生效，单独重启 D1s 会继续使用当前缓存。
 
@@ -68,7 +68,7 @@ srgnboot 通过 `/chosen/srgn,touch-signature` 将触控标识交给 Linux，内
 
 [preinit](../buildroot-next/board/rhodesisland/epass-next/overlay/preinit) 临时挂载 sysfs，确认 `ubi1` 对应 data 分区后，在 `/overlay` 挂载 `ubi1:rootfs_data`。只有卷数为零时才直接创建用户卷。data 不可用或已有用户卷无法挂载时保留数据并停止启动，由 BMC 接管救援。`/.factory_reset` 触发下一次启动的显式出厂清理，清除 NAND 上的设置、用户文件、包与隔离内容，不改 SD。
 
-[主程序](https://github.com/rhodesepass/drm_app_neo/blob/ee8212f421651078d7d1785ec319628ac3000bed/src/system/factory_reset.c)创建、同步、关闭临时文件并成功改名为 `/.factory_reset` 后，才请求清除 BMC 配对等数据。若已提示「恢复出厂已排定」，即使没有立即重启也不要再写入需保留的文件。下一次启动时，`epass-layout` 先同步 `/overlay/.resetting`，清理完成后再移除它。清理中断后会继续执行。[存储与启动故障处理](../buildroot-next/board/rhodesisland/epass-next/storage-recovery.md)
+[主程序](https://github.com/rhodesepass/drm_app_neo/blob/1a489c4eb78fdc44abfb68cc1c13eda3f903ac41/src/system/factory_reset.c)创建、同步、关闭临时文件并成功改名为 `/.factory_reset` 后，才请求清除 BMC 配对等数据。若已提示「恢复出厂已排定」，即使没有立即重启也不要再写入需保留的文件。下一次启动时，`epass-layout` 先同步 `/overlay/.resetting`，清理完成后再移除它。清理中断后会继续执行。[存储与启动故障处理](../buildroot-next/board/rhodesisland/epass-next/storage-recovery.md)
 
 ### 已有用户卷自动扩容
 
@@ -96,9 +96,9 @@ srgnboot 通过 `/chosen/srgn,touch-signature` 将触控标识交给 Linux，内
 
 - BusyBox 按 `inittab` 完成 `mount -a` 后立即执行 `S01app start`。脚本在后台运行主程序监督循环、干员资源监听和 BMC 时间同步；稍后 `rcS --started /etc/init.d/S01app` 继续其余启动项并跳过已经启动的 S01app。[inittab](../buildroot-next/board/rhodesisland/epass-next/overlay/etc/inittab) · [S01app](../buildroot-next/board/rhodesisland/epass-next/overlay/etc/init.d/S01app)
 - 板端重复执行 `/etc/init.d/S01app start` 会分别检查主监护、干员资源监听和校时进程，补启动已经退出的服务。执行 `stop` 或 `restart` 时，监护会一并终止本次会话中的前台应用和副屏接收器。等待约 4 秒仍有占用时命令失败，请先检查残留进程，再重试。
-- 监督循环在 `/root` 下工作。等待 SD 挂载任务结束后，`epass-packages boot` 先尝试[回收中断的安装任务](../buildroot-next/package/epass-packages/src/staging.c)，再生成目录及 `/run/epass-packages/live/` 下的选用入口。若刷新失败，脚本保留上次发布的入口和目录。首次启动还没有目录时，才尝试 `/rom` 中的内置组件和快速上手。缺少必要入口或存在同名目录冲突时，不写初始化标记。脚本先检查主程序文件，最多等 3 秒让 DRM DSI connector 出现，再初始化干员目录。缺少 `/root/.epass/.quick_start_done` 且快速上手可执行时，先运行 `quick_start/quick_start`，再启动 `drm_app/app_720`。只有在[向导末页确认](../buildroot-next/package/epass_applications/0001-guide-completion.patch)后才写入完成标记，中途退出会在下次启动时再次显示向导。
-- 首次设置由 `quick_start` 在首帧提交成功后写 `boot_ready`，BMC 收到 `APP READY` 后停止本轮启动计时并清零连续失败计数。常规开机须等待[主程序菜单或视频首帧提交成功](../buildroot-next/package/epass_drm_app/0027-confirm-first-presentation-and-index-all-images.patch)，且显示和 LVGL 线程仍在运行，才确认就绪。BMC 通常等 30 秒，用户卷复制期间临时放宽至 5 分钟，结束后重新等 30 秒。连续 3 次未收到握手即进入齿轮救援。[首次设置握手](https://github.com/rhodesepass/epass-applications/blob/522369ce2dc1a692a7bbb6ee767cbb5c3aaac053/applications/quick_start/src/main.c) · [BMC 超时处理](../packages/bmc_fw/main/bmc_debug.c)
-- 锁定版 BMC 在按键开机确认松手时，若还没 READY 会额外记一次失败。联调版仅在 READY 超时时记失败，前两次自动重试。D1s 正常运行后单独复位会重新开始等待，等待期间重复复位不延时。上轮残留的 READY 不能开启本轮文件服务。[联调版启动与复位处理](../packages/bmc_fw/docs/boot-power.md)
+- 监督循环在 `/root` 下工作。等待 SD 挂载任务结束后，`epass-packages boot` 先尝试[回收中断的安装任务](../buildroot-next/package/epass-packages/src/staging.c)，再生成目录及 `/run/epass-packages/live/` 下的选用入口。若刷新失败，脚本保留上次发布的入口和目录。首次启动还没有目录时，才尝试 `/rom` 中的内置组件和快速上手。缺少必要入口或存在同名目录冲突时，不写初始化标记。脚本先检查主程序文件，最多等 3 秒让 DRM DSI connector 出现，再初始化干员目录。缺少 `/root/.epass/.quick_start_done` 且快速上手可执行时，先运行 `quick_start/quick_start`，再启动 `drm_app/app_720`。只有在[向导末页确认](../epass_applications/applications/quick_start/src/main.c)后才写入完成标记，中途退出会在下次启动时再次显示向导。
+- 首次设置由 `quick_start` 在首帧提交成功后写 `boot_ready`，BMC 收到 `APP READY` 后停止本轮启动计时并清零连续失败计数。常规开机时，[显示线程](../drm_app_neo/src/driver/drm_warpper.c)须成功提交视频首帧，或将已绘制的菜单移入可见区域。[主程序](../drm_app_neo/src/main.c)还要确认 LVGL 已完成刷新、显示和 LVGL 线程仍在运行，才上报就绪。打包前核对[主界面配方](../buildroot-next/package/epass_drm_app/epass_drm_app.mk)选用的源码包含这项检查。BMC 通常等 30 秒，用户卷复制期间临时放宽至 5 分钟，结束后重新等 30 秒。连续 3 次未收到握手即进入齿轮救援。[首次设置握手](https://github.com/rhodesepass/epass-applications/blob/f96f3193fc43a6db005af505a759a43d2700aa96/applications/quick_start/src/main.c) · [BMC 超时处理](../packages/bmc_fw/main/bmc_debug.c)
+- BMC 仅在 READY 超时时记失败，前两次自动重试。D1s 正常运行后单独复位会重新开始等待，等待期间重复复位不延时。上轮残留的 READY 不能开启本轮文件服务。[启动与复位处理](../packages/bmc_fw/docs/boot-power.md)
 - 主程序退出码由 S01app 解释。返回 0 结束监督，1 等待 2 秒后重启主程序，不卸载或重挂 SD，2 执行 `/tmp/appstart` 后重启，3 关机，5 执行 `srgn_config`，6 执行 `epass-remote-disp --wifi-managed`，接收器退出后重启主程序。其他退出码按崩溃处理，等待 2 秒后重启。[退出分派](../buildroot-next/board/rhodesisland/epass-next/overlay/etc/init.d/S01app)
 - `S98epnfiles` 等待软件包入口可执行，再启动 Linux 侧文件服务。`S99usbaio` 独立监督 USB gadget，检测到 quick_start 或主程序后再等 3 秒再检查 `usb_aio_handler`，入口尚未就绪时继续等待。因此从已看到主界面到主机 USB 枚举还有一段等待。[S98epnfiles](../buildroot-next/board/rhodesisland/epass-next/overlay/etc/init.d/S98epnfiles) · [S99usbaio](../buildroot-next/board/rhodesisland/epass-next/overlay/etc/init.d/S99usbaio)
 - 主程序缺失、不可执行或干员目录初始化失败时，S01app 创建 `/run/epass-mtp-rescue`，让 S99usbaio 跳过界面等待和 3 秒延迟。S01app 最多尝试 15 次 `usbaioctl select mtp`，每次失败后等 1 秒。`MTP rescue ready` 表示控制器接受请求，还需检查电脑是否已枚举。`MTP rescue unavailable` 表示重试用尽。该路径依赖 Linux 已启动，BMC 齿轮救援仍独立工作。
@@ -127,7 +127,7 @@ HYF2GQ4U（`C9 52`）在 75 MHz 四线读取时延迟一周期采样。正常启
 
 [USB DFU](../packages/srgnboot/dfu.c) 与 [SPI0 OTA](../packages/srgnboot/ota.c) 共用[刷写逻辑](../packages/srgnboot/flash.c)。首级先检查可用好块容量，按 128 KiB 擦写并回读，跳过坏块，写完 rootfs 后擦除分区内剩余好块。OpenSBI 先整包校验 FIT 再写入。维护复用正常启动的 C8 页眉和硬件信息，在[刷写进度画面](flashing.md#看板端刷写进度)的中央显示当前分区和进度，点屏失败仍可刷写。
 
-锁定版首级按镜像长度检查空间。**联调版首级**还要求 rootfs 分区的 224 个物理块中至少有 205 个好块。24 MiB 卷需 199 个 124 KiB 逻辑块，另预留 6 块给 UBI 布局、磨损均衡、原子更新和 fastmap。容量不足时在该目标解锁和擦除前返回 `-ENOSPC`。缩小镜像不能降低固定卷所需容量，之前写完的其他分区也不会回滚。显式全片擦除不受这项检查保护。
+首级按镜像长度检查空间，并要求 rootfs 分区的 224 个物理块中至少有 205 个好块。24 MiB 卷需 199 个 124 KiB 逻辑块，另预留 6 块给 UBI 布局、磨损均衡、原子更新和 fastmap。容量不足时在该目标解锁和擦除前返回 `-ENOSPC`。缩小镜像不能降低固定卷所需容量，之前写完的其他分区也不会回滚。显式全片擦除不受这项检查保护。
 
 首次切换到直接刷写协议时，无线系统更新前须先单独更新 BMC 应用并重启。USB 从主机注入新首级，可以直接进行组合更新。
 
@@ -140,7 +140,7 @@ HYF2GQ4U（`C9 52`）在 75 MHz 四线读取时延迟一周期采样。正常启
 
 分帧 OTA 原地写 NAND，中止不能还原已写的块。出现 `ota_pending` 救援时，先查正在运行的 BMC 版本和 `ota-status`。即使此次还上传了新 BMC，重启前也由原固件执行升级。
 
-- **锁定版 BMC** 只记录布尔型 `app_ota/pending`，无法从中判断中断在哪个分区。来源不明的旧记录应完整重传 opensbi、boot、rootfs。
-- **联调版 BMC** 在拉住 D1s 复位前先写入保护。`ota-status` 的 `repair` 是待修复分区位图，boot 为 1，rootfs 为 2，opensbi 为 4，可相加。每个目标在开始前记入，收到整份镜像的 END 和完整回读确认后才从内存中扣除。若此时掉电，最后一项可能要再传一次。旧布尔型保护按三项处理。
-- **联调版分帧组合更新**在 `ota-bmc` 返回 `combine=1` 时，用 `ota-combine` 绑定本轮 BMC 会话、镜像摘要及所选 NAND 分区。修复项和选定项必须全部完成，`ota-finish` 才能先清除保护，再选择 BMC 启动槽。清除失败不选槽，选槽失败尝试恢复保护。重启后仍需查版本和启动槽。[分帧恢复协议](../packages/bmc_fw/docs/ota-recovery.md) · [BMC 实现](../packages/bmc_fw/main/app_ota.c)
+- **旧版 BMC** 只记录布尔型 `app_ota/pending`，无法从中判断中断在哪个分区。来源不明的旧记录应完整重传 opensbi、boot、rootfs。
+- **BMC** 在拉住 D1s 复位前先写入保护。`ota-status` 的 `repair` 是待修复分区位图，boot 为 1，rootfs 为 2，opensbi 为 4，可相加。每个目标在开始前记入，收到整份镜像的 END 和完整回读确认后才从内存中扣除。若此时掉电，最后一项可能要再传一次。旧布尔型保护按三项处理。
+- **分帧组合更新**在 `ota-bmc` 返回 `combine=1` 时，用 `ota-combine` 绑定本轮 BMC 会话、镜像摘要及所选 NAND 分区。修复项和选定项必须全部完成，`ota-finish` 才能先清除保护，再选择 BMC 启动槽。清除失败不选槽，选槽失败尝试恢复保护。重启后仍需查版本和启动槽。[分帧恢复协议](../packages/bmc_fw/docs/ota-recovery.md) · [BMC 实现](../packages/bmc_fw/main/app_ota.c)
 - **普通 USB 恢复**只有在同一轮 DFU 完整刷完 opensbi、boot、rootfs 后，工具才允许经原 USB 端口的桥检查并清除保护。仅刷部分 NAND、单刷 BMC 或单刷 Logo 都会保留保护。使用配套 RAM 桥且只刷三项 NAND 时，若结束维护后仍停在桥上，工具才尝试该恢复路径。[USB 恢复步骤](flashing.md#ota-中断后的-usb-恢复) · [NVS 检查与回读](../buildroot-next/flasher/flash_esp.py)

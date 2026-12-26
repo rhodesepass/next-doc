@@ -48,7 +48,8 @@ F1C 和 ePass Next 共用以下组件仓库。每个仓库保留同一条原始�
 
 | 源码目录或仓库 | F1C 分支 | Next 分支 |
 | --- | --- | --- |
-| [epass-applications](https://github.com/rhodesepass/epass-applications) 检出为 `epass_applications/`、[usb_aio_handler](https://github.com/rhodesepass/usb_aio_handler) 检出为 `usb_aio_handler/` | `master` | `eprv` |
+| [epass-applications](https://github.com/rhodesepass/epass-applications) 检出为 `epass_applications/` | `master` | `eprv` |
+| [usb_aio_handler](https://github.com/rhodesepass/usb_aio_handler) 检出为 `usb_aio_handler/` | `master` | `eprv` |
 | [drm_app_neo](https://github.com/rhodesepass/drm_app_neo) 检出为 `drm_app_neo/` | `main` | `libsrgnvdec` |
 | `epass-fonts`、`epassctl` | `master` | `master` |
 
@@ -93,9 +94,9 @@ make -s printvars VARS="$versions $sources"
 make -s BR2_PACKAGE_OVERRIDE_FILE= printvars VARS="$versions"
 ```
 
-核对[首级](../buildroot-next/package/srgnboot/srgnboot.mk)、[BMC](../buildroot-next/package/epass-bmc-firmware/epass-bmc-firmware.mk)和[副屏](../buildroot-next/package/epass-remote-disp/epass-remote-disp.mk)时，同时查看各工作副本的 `git rev-parse HEAD` 和 `git status --short`。本版配方锁定首级 `bf4802c`、BMC `6e872cc`、副屏 `c621a95`。首级和 BMC 的差异见[启动链路](boot-and-images.md)，副屏的差异见[板端字符输入](applications.md#板端字符输入)。
+核对[首级](../buildroot-next/package/srgnboot/srgnboot.mk)、[BMC](../buildroot-next/package/epass-bmc-firmware/epass-bmc-firmware.mk)和[副屏](../buildroot-next/package/epass-remote-disp/epass-remote-disp.mk)时，同时查看各工作副本的 `git rev-parse HEAD` 和 `git status --short`。版本由各包的 `*_VERSION` 指定。首级与 BMC 需配套构建，手机投屏还要求 BMC、无线文件服务和副屏接收器同时支持[热点交接](connections.md#有线和无线副屏)。
 
-**旧副屏覆盖与新版应用库不兼容。** 本地 `8ea4a22` 的 [controls.c](../packages/epass-remote-disp/controls.c) 仍调用 `media_keyboard_*`，而应用库 `522369c` 已移除这些接口。要保留首级和 BMC 覆盖，同时使用配方副屏，可在已配置树运行 `make -j8 EPASS_REMOTE_DISP_OVERRIDE_SRCDIR= epass-remote-disp`。该参数只在本次调用生效。后续使用 `sync-apps` 前也要核对 `local.mk`，避免重建旧接收器。
+**旧副屏覆盖与新版应用库不兼容。** 旧版 `8ea4a22` 的 [controls.c](../packages/epass-remote-disp/controls.c) 仍调用 `media_keyboard_*`，而应用库 `522369c` 已移除这些接口。要保留首级和 BMC 覆盖，同时使用配方副屏，可在已配置树运行 `make -j8 EPASS_REMOTE_DISP_OVERRIDE_SRCDIR= epass-remote-disp`。该参数只在本次调用生效。后续使用 `sync-apps` 前也要核对 `local.mk`，避免重建旧接收器。
 
 构建后检查 `output/images/esp/manifest.json`。[BMC 打包脚本](../buildroot-next/package/epass-bmc-firmware/build.py)对本地覆盖记录 `source_url=local-override`、源码树摘要 `source_tree_sha256` 和版本号。Git 检出还记录实际 `source_revision` 和 `source_dirty`。脚本会比对同步后的源码树，安装时校验应用描述符中的版本和 ELF 摘要。若报告覆盖源与同步目录不符，先检查排除项和残留文件，再清理对应包的构建目录并重建。
 
