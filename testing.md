@@ -189,14 +189,16 @@ python3 -m unittest discover -s package/epass-bmc-firmware/tests
 
 ## USB 服务恢复与测试
 
-联调「管理 APP」上传时，从工作区根目录进入 `usb_aio_handler/`，按[组件回归说明](../usb_aio_handler/README.md#管理-app-模式的文件上传)运行管道测试。核对已有 `.part` 保持原样、两个编号不能抢占同一目标或暂存、其他目录可并行上传、取消或断开后可重新上传。分别验证同一偏移的分块重发和相邻两个内容相同的分块。
+联调「管理 APP」上传时，从工作区根目录进入 `packages/usb_aio_handler/`，按[组件回归说明](../packages/usb_aio_handler/README.md#管理-app-模式的文件上传)运行管道测试。核对已有 `.part` 保持原样、两个编号不能抢占同一目标或暂存、其他目录可并行上传、取消或断开后可重新上传。分别验证同一偏移的分块重发和相邻两个内容相同的分块。
+
+核对 `file_commit=conditional-v1` 时，在独立测试目录中上传，首块确认后由另一个进程新建、改写、替换或删除目标。每种情形都应拒绝提交，保留外部修改，随后能够重新上传。NAND 和 SD 卡分别执行。管道测试还会在两次改名之间模拟同名抢占，核对正式文件、恢复文件及回执中的文件名。网页测试在 `web_devmanager/` 运行 `npm test -- src/usb src/composables/useFileBrowser.test.ts`。
 
 用尚不存在的文件作为目标，发出首块后暂停。分别尝试直接创建同名目录、递归创建该路径下的子目录，以及通过目录别名创建同名目录。三次应答均应包含 `upload target busy`。再用递归创建命令复用已有父目录并新建同级目录，确认上传仍能完成。另起一次带偏移上传，在首块确认后的进度回调中模拟用户中断，核对旧文件未变且能立即重传。若在 USB 收发途中中断，应先重建连接再试。
 
 在已配置的 `buildroot-next/` 中，可给本次构建指定包含修复的干净工作副本。覆盖会跳过包内补丁，先确认所需改动都在该版本中。主机和目标包的源码路径应一致，版本都显示为 `custom`。
 
 ```sh
-src=$(realpath ../usb_aio_handler)
+src=$(realpath ../packages/usb_aio_handler)
 make -s -j16 USB_AIO_HANDLER_OVERRIDE_SRCDIR="$src" printvars \
     VARS='USB_AIO_HANDLER_VERSION HOST_USB_AIO_HANDLER_VERSION USB_AIO_HANDLER_OVERRIDE_SRCDIR HOST_USB_AIO_HANDLER_OVERRIDE_SRCDIR'
 make -j16 USB_AIO_HANDLER_OVERRIDE_SRCDIR="$src" usb_aio_handler-rebuild host-usb_aio_handler-rebuild
