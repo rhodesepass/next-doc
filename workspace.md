@@ -107,7 +107,7 @@ make -j8 srgnboot-rebuild
 make -j8 epass-bmc-firmware-rebuild
 ```
 
-`output/images/srgnboot.bin` 同时供主机 FEL 注入和 BMC 内嵌。`make -j8 uopbridge` 在 `output/images/uopbridge/` 生成 USB 桥与齿轮救援镜像。BMC 包将首级与救援镜像嵌入 `output/images/esp/epass_bmc.bin`。已具备配套深睡引导和 READY 协议的设备，部署[关机充电](boot-and-images.md#关机充电)可选 [USB 单刷 BMC 应用](flashing.md#只更新-bmc-应用)或[无线 OTA](flashing.md#已运行设备的无线-ota)，无需改写 NAND。首次启用深睡时还需通过 USB 更新 BMC bootloader。
+`output/images/srgnboot.bin` 同时供主机 FEL 注入和 BMC 内嵌。统一版的 `uopbridge` 先生成 `output/images/uopbridge/bridge-srgncity.bin`，再由首级压缩打包。修改桥或共享板级代码后，按[统一首级的构建顺序](boot-and-images.md#更新-bmc-内嵌的统一首级)重建。已具备配套深睡引导和 READY 协议的设备，部署[关机充电](boot-and-images.md#关机充电)可选 [USB 单刷 BMC 应用](flashing.md#只更新-bmc-应用)或[无线 OTA](flashing.md#已运行设备的无线-ota)，无需改写 NAND。首次启用深睡时还需通过 USB 更新 BMC bootloader。
 
 ## 系统与应用发布
 

@@ -24,7 +24,7 @@ Android 已连接时，在「设备 → 断开连接」或「设备 → 调试�
 
 APP 管理接口将 D1s SID 的四个小端字格式化为 `EP-` 加 32 位十六进制序列号。维护引导的 DFU 和 WebUSB 外设桥使用相同序列号，允许浏览器按板匹配分别授权的设备。ROM FEL 没有序列号，必须重新选择，主机写入前复核芯片。仅刷 NAND 时，DFU 结束后直接请求正常启动。组合更新则切至预装的外设桥。
 
-[系统更新](https://epnext.iccmc.cc/system) 可更新 BMC 活动应用槽，支持与 NAND 分区和开机图一起提交。[开机 Logo](https://epnext.iccmc.cc/studio) 可读取首级容量、写入自定义图或恢复默认。网页与 CLI 共享 Buildroot 的 `uopbridge/bridge-srgncity.bin`。网页单独写外设从 FEL 入口偏移 20 进入，组合更新在 Mostima 标志中置位 bit 5，详见[桥描述符和入口](https://github.com/rhodesepass/uopbridge/blob/d4c8144dab6c297c4c97230bb1e395eadf87a1b9/README.md#单一桥镜像)。
+[系统更新](https://epnext.iccmc.cc/system) 可更新 BMC 活动应用槽，支持与 NAND 分区和开机图一起提交。[开机 Logo](https://epnext.iccmc.cc/studio) 可读取首级容量、写入自定义图，也可在网页端「创作 → 开机 Logo → 恢复默认启动界面」清除自定义图。网页与 CLI 共享 Buildroot 的 `uopbridge/bridge-srgncity.bin`。网页单独写外设从 FEL 入口偏移 20 进入，组合更新在 Mostima 标志中置位 bit 5，详见[桥描述符和入口](https://github.com/rhodesepass/uopbridge/blob/79a9d4f9127947e6494b95ff5fff8a4d9c9889f7/README.md#单一桥镜像)。
 
 网页端「工具 → 首次刷机」可直接从 FEL 启动，使用线上固件重装并清空系统盘和 BMC，支持填写型号。操作范围与启动复核见[网页端首次刷机](flashing.md#网页端首次刷机)。
 
@@ -344,6 +344,8 @@ Android 的「导出 zip」和「分享」使用[同一打包入口](../epass-ne
 在 `epass-next-mobile/` 执行 `./gradlew :androidApp:assembleDebug :androidApp:testDebugUnitTest :cast:testDebugUnitTest` 构建 Android 应用并运行单元测试。连接、投屏和固件更新的实机结果按平台分别记录。[构建环境与验证方法](../epass-next-mobile/README.md)
 
 ### 管理器与设备更新
+
+手机端「设备 → 系统更新」使用加密蓝牙的 `device-info` 和 Wi-Fi 的 `/v1/bmc/firmware` 交叉核对原设备、BMC 版本、分区和启动槽。旧版未上报布局时，只有官方清单明确支持的旧版才能迁移。详见 [BMC 分区和手机迁移](bmc-layout.md)。
 
 Android 的「设备 → 系统更新」管理通行证固件和系统包，「设备 → 管理器更新」检查手机端 APK，「应用 → 应用包」管理独立应用。对于通行证软件包，手机通过加密蓝牙读取版本和图标，安装与移除使用临时 Wi-Fi。管理请求走 EFS1 操作 17，文件仍走已有分块通道。
 
