@@ -171,6 +171,22 @@ epntool usb exec --shell-timeout 280000 /tmp/ime-mem-check
 
 实机分别检查[充电显示与普通启动](boot-and-images.md#关机充电)。关机插线，核对首次亮屏、短按延时、灭屏和接电再短按。观察 D1s 供电轨确认断电，用电流表单独确认充电状态。再测拔线、重新插线、带线关机和充满中断，确认没有反复唤醒。最后长按转开机，确认面板重新点亮、Linux 和主界面正常启动、APP READY 到达。纯电池开机与长按救援分别回归。
 
+## 设备服务与驱动的主机回归
+
+从 Buildroot 根目录运行。需准备 BusyBox、libdrm 与 JPEG 开发文件。存储检查仅操作临时目录中的模拟设备。驱动与字体的检查参数见[板级维护说明](../buildroot-next/board/rhodesisland/epass-next/system-recovery.md#字体构建)。
+
+```sh
+t=board/rhodesisland/epass-next/tests
+CC="cc $(pkg-config --cflags libdrm)" python3 "$t/test_storage_diagnostics.py"
+python3 "$t/test_service_recovery.py"
+python3 "$t/test_sd_hotplug.py"
+python3 "$t/test_fel_request.py"
+python3 -m unittest discover -s package/epass-tools/tests
+python3 -m unittest discover -s package/epass-bmc-firmware/tests
+```
+
+运行 `test_sd_format.py` 时另设 `DRM_SRC`、`BUSYBOX` 和 `MKFS_FAT`。后两项须指向应用过板级磁盘代次补丁的动态链接主机工具，才能模拟换卡。运行安装器的同版本修复测试时，`APK_HOST` 须支持项目的 `add --reinstall`。旧 SDK 需要先重建相关主机工具。
+
 ## USB 服务恢复与测试
 
 联调「管理 APP」上传时，从工作区根目录进入 `usb_aio_handler/`，按[组件回归说明](../usb_aio_handler/README.md#管理-app-模式的文件上传)运行管道测试。核对已有 `.part` 保持原样、两个编号不能抢占同一目标或暂存、其他目录可并行上传、取消或断开后可重新上传。分别验证同一偏移的分块重发和相邻两个内容相同的分块。
