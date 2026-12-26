@@ -83,6 +83,8 @@ epntool package remove "$APP_ID" --storage sd
 
 ### 用 Android 管理器更新系统
 
+旧板安装新版整包时，手机端「设备 → 系统更新」会检查设备的实际分区。仅官方软件源能触发[一次性分区升级](bmc-layout.md)。请先接好外部电源，让通行证保持开机完成擦身同步。确认后手机自动分阶段执行，重新连接时要选原通行证。遇到「继续系统更新」时先核对上次结果。本地 ZIP、历史旧包及第三方软件源不能代替过渡固件。
+
 进入「设备 → 系统更新」后，手机并行获取软件源清单和加密蓝牙连接的设备运行清单。未连接时点「连接 ePass」。管理器按平台和架构筛选，再用 rootfs 标识和清单提供的 BMC 版本匹配发布版本。匹配结果不能证明所有分区逐字节一致。发现新版时点「一键升级」，需要旧版时展开「历史版本」。未能唯一匹配时提示可能降级，仍可确认安装线上版本。
 
 「⋮ → 安装本地 ZIP」无需访问软件源。在线和本地 ZIP 都要先通过 Linux 文件服务读取设备清单。确认后，[管理器](../epass-next-mobile/androidApp/src/main/java/cc/iccmc/epassnext/wireless/ReleaseBundle.kt) 在手机上核对平台、架构、组件清单、目标 ABI 以及每个 OTA 镜像的格式、长度和 SHA-256。在线包另核对 ZIP 长度与摘要、rootfs 标识、目标集合和各目标摘要。
@@ -99,7 +101,7 @@ epntool package remove "$APP_ID" --storage sd
 
 | 用户看到的项目 | 包含内容 | 如何生效 |
 | --- | --- | --- |
-| BMC 固件 | ESP32-C3 应用、srgnboot、CH32 固件、救援首级 | 写 ESP 备用槽并提交，重启 BMC 后由 srgnboot 按需更新 CH32。子项可查版本，没有独立触控更新按钮 |
+| BMC 固件 | ESP32-C3 应用、内含救援桥的 srgnboot、CH32 固件 | 写 ESP 备用槽并提交，重启 BMC 后由 srgnboot 按需更新 CH32。子项可查版本，没有独立触控更新按钮 |
 | Linux 启动镜像 | 内核与 srgncity 单一设备树 | srgnboot 写 `boot.itb`，重启 D1s |
 | OpenSBI | `opensbi.itb` | 手机整包包含该目标时一并写入，主机 OTA 可用 `--opensbi` 增选，由 srgnboot 写入 |
 | 基础系统 | `rootfs.ubi`，含 preinit、BusyBox、musl、基础库、包工具和内置软件 | srgnboot 写入，重启后切换系统可写层 |
@@ -115,7 +117,7 @@ epntool package remove "$APP_ID" --storage sd
 1. Buildroot 保留触控固件的独立编译、平台和协议检查。让 [BMC 配方](../buildroot-next/package/epass-bmc-firmware/epass-bmc-firmware.mk) 依赖触控产物和 srgnboot。将两者的版本、目标平台、长度和摘要写进同一份 BMC 构建清单。
 2. 将 CH32 镜像作为 BMC 应用内的独立数据段。srgnboot 在 DDR 就绪后读取目标信息，仅在版本落后、空片或需修复时经 SPI0 取到 DDR，校验后写入并重新读取触控版本。同版跳过，高版默认不降级。触控缺失或更新失败时继续保留救援路径，报告实际状态。
 3. 发布清单中 `touch_firmware` 的 `parent` 为 `bmc`。无线 OTA 不提供独立触控目标。空板首刷也由配套首级完成触控初始化。单刷 Linux 不改变触控目标版本。USB 工厂重置的写入范围见[刷写与回读](flashing.md)。
-4. 构建检查 [ESP 应用槽](../packages/bmc_fw/partitions.csv) 的 1.5 MiB 上限和 [首级 SRAM 布局](../packages/srgnboot/packed.ld)。保留 64 KiB Logo 预算及 8 KiB 栈。BMC 内嵌的维护网页使用 gzip 压缩。
+4. 构建按[实际分区表](bmc-layout.md)检查应用槽上限。旧槽和过渡固件最大 1536 KiB，新槽最大 1920 KiB。[统一首级](boot-and-images.md#更新-bmc-内嵌的统一首级)保留 8 KiB 栈，自定义开机图由首级启动后经 SPI0 读入 DDR。BMC 内嵌的维护网页使用 gzip 压缩。
 
 ## 二、避免旧 upper 遮挡新系统
 

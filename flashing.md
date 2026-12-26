@@ -44,7 +44,9 @@ epntool doctor
 
 网页端「工具 → 首次刷机」使用[官方软件源](eppk-repository.md)的首个兼容 srgncity / riscv64 固件。开始前核对 ZIP、发布清单、首级与 BMC 镜像、ESP 分区布局、初始 OTA 槽和开机图。可从 D1s FEL 直接开始，或由已连接的「管理 APP」请求 FEL。原生 FEL 无机型信息，操作者须确认板型。按 D1s SID 绑定后续 DFU、WebUSB 桥和 APP 接口。
 
-确认擦除后 Mostima flags 使用 `0x33`（全速模式 `0x37`），全擦 NAND 后重装三个系统分区。外设桥全擦 ESP NOR，逐项写入并回读引导程序、初始 OTA 数据、型号 NVS、ota_0 和开机图，最后提交并回读分区表。型号留空写入 `ArkEPassNext`。系统盘用户数据、BMC 配置和蓝牙绑定均会清除。普通「系统更新」不使用这条擦除路径。
+即使旧 BMC 分区表已损坏，只要能识别 D1s FEL，就可以从电脑网页端「工具 → 首次刷机」开始。无需读取旧表、连接原系统或恢复旧数据。若只是[手机分区升级](bmc-layout.md)期间暂时断开，先等待重启并核对原设备。
+
+确认擦除后 Mostima flags 使用 `0x33`（全速模式 `0x37`），擦除 NAND 全部可用块后重装三个系统分区。外设桥全擦 ESP NOR 并核对 4 MiB 空白摘要，逐项写入并回读引导程序、初始 OTA 数据、型号 NVS、ota_0 和开机图，最后提交并回读分区表。型号留空写入 `ArkEPassNext`。系统盘用户数据、BMC 配置和蓝牙绑定均会清除。刷机不会清空 SD 卡。若要避免开机后访问卡，请关机取卡再刷。普通「系统更新」不使用这条擦除路径。
 
 网页不直接擦写 CH32，首次正常启动时由 srgnboot 按需更新。进入「快速上手」后可结束向导，或切到「管理 APP」再核对 NAND 摘要、BMC、开机图、型号和触控状态。需要强制擦写并回读 CH32 全片时使用下文的 `epntool flash --factory`。[网页管理器](connections.md#next-网页管理器)的可选源码仓库 `devman_web_next` 中，操作步骤见 `src/manual/03-连接/09-firmware.md` 的「首次刷机」，实现见 `src/device/factory.ts`。
 
@@ -105,7 +107,7 @@ epntool usb devinfo
 
 - **默认系统更新**用 `epntool flash --dry-run`。写入 NAND 的 opensbi、boot、rootfs，并通过桥接用发行 Logo 替换 ESP 中的开机图，默认保留已有 BMC 应用、bootloader、CH32 固件和 Linux data。若需要保留自定义开机图，加 `--no-logo`。未指定 `--model` 时，保留现有 BMC 型号。
 - **只更新 boot、rootfs** 用 `epntool flash --only boot rootfs --via usb --dry-run`。如需主动切 FEL，`--via usb` 通过运行中的 APP 请求 BMC。DFU 仅接收所选两个镜像，前提是设备已使用配套的 srgncity 首级。[维护环境](../packages/srgnboot/flash.c)
-- **只换成发布 Logo** 用 `epntool flash --via usb --only logo --dry-run`。只写 ESP 的 `boot_logo`，跳过系统 DFU。
+- **只换成发布 Logo** 用 `epntool flash --via usb --only logo --dry-run`。只写 ESP 的开机图和校验记录，跳过系统 DFU。
 - **同时更新 boot 和 BMC 应用** 用 `epntool flash --via usb --only boot bmc --no-bmc-bl --dry-run`。保留 bootloader、rootfs 和开机图。
 
 `--only` 限定目标，可选 `opensbi`、`boot`、`rootfs`、`logo` 和 `bmc`。`--bmc` 会在原有目标上追加 BMC，**单独加 `--bmc` 仍会写全部三个系统分区和 Logo**。以上命令适用于 `epntool flash`。发布包的 `flash.sh` 直接调用底层脚本，默认只刷三个系统分区，外设参数见 [flasher 使用说明](../buildroot-next/flasher/README.md)。
@@ -121,6 +123,8 @@ epntool usb devinfo
 首次启用依赖新版 bootloader 的深睡功能时，先用 `epntool flash --via usb --only bmc --dry-run` 核对两项，再一并更新。`--only bmc` 不能与 `--no-bmc` 同用。[BMC 休眠与恢复](../packages/bmc_fw/README.md#休眠与恢复) · [目标选择](../buildroot-next/package/epntool/epntool.py)
 
 工具在预检中列出能否初始化空片。首刷需要 BMC 应用、bootloader 和同目录的 `partition-table.bin`、`ota_data_initial.bin`。初始选槽必须是 `ota_0`。如果缺少初始文件，普通更新仅支持已有分区表的设备。
+
+新布局的 `ota_0` 在 `0x220000`。已有板用普通 USB 只会按实表写入，不会迁移分区。若已在 FEL 且 BMC 镜像大于 1536 KiB，无法从正常启动信息验证板上布局时，组合刷写会在写 NAND 前停止。此时先单独用 `--only bmc` 核实并写入 BMC，再写 NAND。空板要一次完整初始化可使用网页端「工具 → 首次刷机」。
 
 ### 空白板与出厂重置
 

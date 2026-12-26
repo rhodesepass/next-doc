@@ -59,6 +59,21 @@ icons/<sha256>.png
 firmware/<sha256>.zip
 ```
 
+## 旧板迁移文件
+
+使用[新版 BMC 布局](bmc-layout.md)的首个固件上线前，先在测试设备验收正式 ZIP、手机管理器、网页首次刷机和过渡固件。过渡固件只供官方手机入口使用，独立存放在 `migrations/`。常规系统 ZIP 和历史版本列表中不添加过渡固件。
+
+在 Buildroot 源码目录执行以下命令。将 `BMC_SRC` 指向和目标系统配套的 BMC 源码，`OUT` 指向带 ESP-IDF 和 srgnboot 的构建输出。每个 `--legacy` 指定一个已核准的历史 ZIP 或其 `images` 目录。为允许通过普通 USB 刷到旧表的新版小镜像迁移，也应传入对应的正式 ZIP。仅接受固定的 `br-` 版本、已适配引导程序、已知分区表和不超过旧槽容量的应用。
+
+```sh
+python3 package/epass-bmc-firmware/build.py migration \
+    --source "${BMC_SRC:?}" --buildroot-output "${OUT:?}" \
+    --work "$OUT/build/bmc-layout-migration" --staging "${REPO:?}" \
+    --legacy "${OLD_RELEASE:?}" --jobs 8
+```
+
+`migrations/v2.json` 使用 `schema=1`、`platform=srgncity`、`from=1`、`to=2`。`versions` 是获准的旧表应用版本列表。`bridge` 含同目录下的文件名 `path`、长度 `bytes`、小写十六进制 `sha256` 和 ESP 应用版本 `version`。先上传摘要命名的 bin，再切换迁移清单。核对二者能从官方源下载后，最后发布引用新布局整包的主清单。保留已下发的过渡文件供中断恢复。
+
 ## 同步到发布站
 
 将 `PUBLISH_HOST` 设为有发布权限的 SSH 目标。首次在新工作区追加版本时，先将线上仓库同步到空的 `REPO` 目录，再按上节生成。本地目录锁只协调使用同一目录的生成器。向同一站点同步时，请协调发布顺序，避免不同工作区或手工上传覆盖线上更新。
@@ -69,6 +84,18 @@ rsync -rt "$REMOTE" "${REPO:?}/"
 ```
 
 生成后先传内容文件，成功后再更新清单。只用专门的仓库输出目录，避免上传整个构建目录。
+
+有新版迁移文件时先执行以下步骤。切换清单前核对过渡镜像内容。
+
+```sh
+BRIDGE=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["bridge"]["path"])' "$REPO/migrations/v2.json")
+rsync -rtc --chmod=D755,F644 --exclude=v2.json "$REPO/migrations" "${REMOTE:?}" &&
+curl -fsS "https://epmanifest.iccmc.cc/eprv/migrations/$BRIDGE" | cmp - "$REPO/migrations/$BRIDGE" &&
+rsync -tc --chmod=F644 "$REPO/migrations/v2.json" "${REMOTE}migrations/" &&
+curl -fsS https://epmanifest.iccmc.cc/eprv/migrations/v2.json | cmp - "$REPO/migrations/v2.json"
+```
+
+然后同步常规包和主清单。
 
 ```sh
 rsync -rtc --chmod=D755,F644 "${REPO:?}/packages" "$REPO/icons" "$REPO/firmware" "${REMOTE:?}" &&
@@ -97,6 +124,7 @@ curl -fsS https://epmanifest.iccmc.cc/eprv/manifest.json | cmp - "$REPO/manifest
 | `scope`、`kind` | `app` 范围为独立应用，`system` 范围为组件及预装程序。程序的 `kind` 为 `app`，带稳定的 UUID。组件为 `component`，只能属于系统 |
 | `releases[]` | 每版独立记录名称、描述、`version`、`compatibility` 和 `artifact`。程序还带 `app_ver`、类型、扩展名、SD 安装资格和可选图标。软件信息从 `appconfig.json` 和构建产物生成 |
 | `firmware[]` | 每项对应完整系统 ZIP。记录发布版本、根文件系统标识、ABI、Linux、BMC、触控版本和 `targets`。同一 rootfs 可搭配不同的 BMC，匹配 rootfs 只表示根文件系统一致 |
+| `firmware[].bmc_layout`、`bmc_bytes` | 新版布局为整数 2，字节数与 ZIP 中的 BMC 应用长度一致。二者和 `release-manifest.json` 内的 `esp_firmware` 同步，发布时核对标识及分区表。旧版包可同时省略 |
 | `targets` | 记录 ZIP 内所有 OTA 目标及对应镜像的 SHA-256。Schema 允许 `boot`、`rootfs`、`opensbi`、`bmc` 的非空子集。当前生成器要求整机包至少有 `boot`、`rootfs`，另可含 `opensbi`、`bmc`。CH32 跟随 BMC |
 | `artifact`、`icon` | 文件记录包含相对路径 `path`、正整数长度 `bytes`、64 位小写十六进制 `sha256`。内容只允许从清单所在目录或其子目录取得。图标为最长边 96 像素的 PNG |
 

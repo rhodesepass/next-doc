@@ -210,6 +210,10 @@
     },
     "firmware": {
       "type": "object",
+      "dependentRequired": {
+        "bmc_layout": ["bmc_bytes", "bmc"],
+        "bmc_bytes": ["bmc_layout", "bmc"]
+      },
       "required": [
         "version",
         "abi",
@@ -229,6 +233,8 @@
         "bmc": {
           "type": "string"
         },
+        "bmc_layout": {"const": 2},
+        "bmc_bytes": {"type": "integer", "minimum": 296, "maximum": 1966080},
         "touch": {
           "type": "string"
         },

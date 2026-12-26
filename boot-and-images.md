@@ -11,16 +11,16 @@ Buildroot [系统版本](../buildroot-next/board/rhodesisland/epass-next/release
 
 核对已有产物时，将 `output/images/esp/manifest.json` 的 `srgnboot_sha256` 与 `output/images/srgnboot.bin` 的 SHA-256 对照。清单的 `source_revision` 指向 BMC 源码。覆盖构建时 `source_url` 为 `local-override`，另看 `source_dirty` 与 `source_tree_sha256`。无 Git 元数据时提交和修改状态为空，仍有源码摘要。安装及发布时还会核对应用描述、版本和 `app_elf_sha256`。[镜像与内嵌固件检查](../buildroot-next/package/epass-bmc-firmware/build.py)
 
-## 更新 BMC 内嵌的救援首级
+## 更新 BMC 内嵌的统一首级
 
-修改桥或救援首级后先运行 `make uopbridge-rebuild`，再运行 `make epass-bmc-firmware`。恢复桥、正常首级或触控镜像重新安装后，BMC 会在下次构建重新嵌入对应文件。安装和整包发布会检查救援首级的头部、校验和以及 BMC 中的实际内容。发现旧镜像时先重新构建，保留上一套已通过校验的产物。
+`SC8S` 版本将正常启动、关机充电、系统 OTA 和齿轮救援打包进同一个 `srgnboot.bin`。改 USB 桥后，在 Buildroot 依次运行 `make uopbridge-rebuild`、`make srgnboot-rebuild`、`make epass-bmc-firmware-rebuild`。只改首级时从第二步开始。编译 BMC 前需重建变更过的依赖，确保主机 FEL 注入和 BMC 内嵌的首级一致。
 
-清单的 `recovery_spl_sha256` 对应 `output/images/uopbridge/d1s-recovery-spl.bin`。从没有该字段的旧构建目录升级时，先运行一次 `make epass-bmc-firmware-rebuild`。
+`srgnboot_sha256` 标识完整首级。`recovery_bridge_sha256` 标识从 `RVB1` 段解压得到的 USB 桥，必须与 `output/images/uopbridge/bridge-srgncity.bin` 逐字节相同。旧版 `SC8L` 仍以 `recovery_spl_sha256` 验证单独的救援镜像。
 
 ## 从哪个存储器启动
 
 1. BMC 在 D1s 的 SPI0 上模拟启动 NAND，BootROM 从中读取 eGON 镜像到 SRAM。镜像中的 `srgnboot.bin` 由 Buildroot 构建，并在编译 BMC 应用时嵌入。改了首级后，要重建 `srgnboot` 和 `epass-bmc-firmware` 并更新 BMC，设备下次上电才会使用新代码。[BMC 打包依赖](../buildroot-next/package/epass-bmc-firmware/epass-bmc-firmware.mk) · [首级入口](../packages/srgnboot/main.c)
-2. BMC 将固件平台和 NVS 中的型号写入 eGON 首页，BootROM 随首级一起读入 SRAM。srgnboot 初始化 DDR，先检查 BMC 维护请求，再判断是否进入[关机充电](#关机充电)。普通启动才初始化 SPI1 物理 NAND，并按 srgncity 配置点亮 BOE 面板。直接由 FEL 注入时使用通用型号 `ArkEPassNext`。
+2. BMC 将平台、型号和本次启动参数写入 eGON 首页。D1s 初始化 DDR。若 BootInfo 带有独立的 `rescue_reason=` 行，统一首级直接走齿轮救援。其余来自 BMC 的启动先初始化 SPI0 检查维护请求，再判断是否进入[关机充电](#关机充电)。普通启动初始化 SPI1 物理 NAND，并在面板复位期间经 SPI0 获取和解码开机图。主机从 FEL 注入时使用通用型号 `ArkEPassNext`。
 3. 首级在面板唤醒期间预读最多 768 KiB 内核 FIT。随后按内置版本和摘要检查 CH32，按需经 SPI0 从 BMC 获取触控固件并更新。从 `boot` 分区头部的 `dtbs.itb` 加载唯一节点 `fdt-srgncity`，核对根属性 `srgn,platform`，按实际 NAND 修正 SPI1 频率上限和 data 长度，处理启动画面交接并将实际型号写入根节点的 `model`。再从 `opensbi` 分区装入 OpenSBI，从 `boot` 分区内偏移 1 MiB 处读完内核 FIT，校验后将 Linux 解压到 `0x40200000`。首级把设备树及下一阶段入口交给 OpenSBI，由它进入 Linux。已点亮的屏幕通过设备树交接，到原生 DRM 图层就绪时切换。[设备树打包](../buildroot-next/board/rhodesisland/epass-next/scripts/mkdt.sh) · [载荷读取](../packages/srgnboot/payload.c) · [首级与显示交接](../packages/srgnboot/README.md)
 4. 正常启动的内核参数来自平台设备树的 `/chosen/bootargs`。内核按 `ubi.mtd` 顺序附接 rootfs 和 data，以只读方式挂载 `ubi0:rootfs`，执行 `init=/preinit`。[正常启动的设备树](../buildroot-next/board/rhodesisland/epass-next/devicetree/linux/base/epass-next.dtsi)
 
@@ -48,9 +48,17 @@ C3 首次收到本轮有效的 `boot-screen-lit` 或 `boot-screen-unavailable` �
 
 eGON 偏移 `0x78` 是标识 `BI01`，随后的小端 32 位长度为 768。从 `0x80` 开始存放 UTF-8 文本，每行一个 `key=value`，以 NUL 结束，余下补零。原始镜像将该区域置零。完整文本通过 `/chosen/srgn,bootinfo` 传给 Linux。启动使用 `platform=srgncity`、`model`、`verbose` 和可选的 `extracmd`。型号只参与显示。硬件型号和用户给设备取的别名独立。BMC 还提供 `bmc_ble_mac`、`bmc_sta_mac`、`bmc_chip`、`bmc_version`、`bmc_idf_version`。BLE MAC 对应管理器使用的设备身份。
 
-BMC 启动时生成一次配置和小端 32 位累加和。没有自定义图时，用基础镜像校验和加上配置累加和；有图时，同时计入 Logo 的已缓存累加和、头部长度变化和对齐后的 eGON 长度。BootROM 从同一次读取取得配置、Logo 和校验和。SPI0 模拟 NAND 的前六个虚拟副本提供带图首级，最后两个提供裸首级，供 ROM 在前面的副本无法通过校验时继续启动。Linux 的根文件系统参数随系统设备树更新，srgnboot 只追加 `extracmd`。[BMC 生成配置](../packages/bmc_fw/main/bootinfo.c) · [Logo 合成](../packages/bmc_fw/main/boot_logo.c)
+`SC8S` 的 eGON 长度只覆盖统一首级。BMC 在首页写入 BootInfo，按实际配置修正小端 32 位累加和。模拟 NAND 的八个启动副本均使用同一首级。旧版 `SC8L` 的前六个副本可以追加自定义图，后两个保留裸首级。Linux 根文件系统参数随设备树更新，srgnboot 只追加 `extracmd`。[BMC 生成配置](../packages/bmc_fw/main/bootinfo.c) · [开机图记录](../packages/bmc_fw/main/boot_logo.c)
 
-自定义 Logo 的 gzip 资产由 256 项小端 ARGB8888 调色板和 480×480 C8 索引组成。BMC 上电时还会复核最新记录对应的压缩数据 CRC32，失败时本轮使用并报告默认图，保留原记录。电脑端可用 `epntool logo encode --max-bytes` 指定离线预算，`logo set` 接收普通图片时使用设备回复的 `capacity`。编码器按实际 gzip 大小选取色数和采样分辨率，极紧的容量可退化成纯色。[命令和格式](../buildroot-next/package/epntool/README.md#开机-logo)
+### SPI0 按需读取开机图
+
+普通启动由 D1s 提供时钟，沿用已为 OTA 探测初始化的 SPI0。`0x200` 行是元数据页，前 12 字节依次为 ASCII `LOG1`、小端 32 位 gzip 长度和 CRC32。长度为 0 表示默认启动界面。`0x201` 至 `0x220` 行提供最多 32 页、每页 2048 字节的压缩图。按 `0x13` 选页、`0x0f` 轮询状态、`0x0b` 读缓存的顺序传输。每笔间隔 80 微秒。取图时，读缓存响应前四字节依次为整页 CRC32 的低 16 位（小端，含末页 `0xff` 填充）、零、`0x80 | 页索引`，元数据索引为 0。BootROM 的常规读页不使用该前缀。
+
+首级先用 24 MHz，每页最多再试两次。数据页重试前重新选取元数据，检查长度和整图 CRC32 是否变化。整轮失败且仍在 180 ms 重试预算内时，降至 12 MHz 再读一轮。恢复控制时钟后，采用校验通过的图片或绘制默认启动界面。Linux 可从 `/proc/device-tree/chosen/srgn,boot-logo` 的两个大端 32 位单元读取实际采用的长度及 CRC32，未采用自定义图时两项均为零。[取图实现](../packages/srgnboot/logo_spi.c) · [页缓存](../packages/bmc_fw/main/spl_nand.c)
+
+面板复位拉低时取图，释放复位后绘图，两个阶段分别满足至少 12 ms 和 18 ms 的等待时间。唤醒等待的 120 ms 仍用于预读内核。关机充电界面本身不取图，充电转开机时如直接接管已点亮的面板，则在显示切换前取图并绘制。齿轮救援、OTA 和 USB DFU 均不依赖该资源。
+
+默认启动界面使用字库和绘图代码生成。「仅显示 Logo」模式在缺图时显示 `ePASS next` 字样。自定义 Logo 的 gzip 资产由 256 项小端 ARGB8888 调色板和 480×480 C8 索引组成。[新版 BMC 分区](bmc-layout.md)只留一份 64 KiB 开机图，校验记录独立占一个扇区。写入中断或上电复核压缩数据 CRC32 失败时使用默认启动界面。电脑端可用 `epntool logo encode --max-bytes` 指定离线预算，`logo set` 接收普通图片时使用设备回复的 `capacity`。编码器按实际 gzip 大小选取色数和采样分辨率，极紧的容量可退化成纯色。[命令和格式](../buildroot-next/package/epntool/README.md#开机-logo)
 
 在 Linux 上查看 `cat /proc/device-tree/chosen/srgn,bootinfo`。用 `epnbmc control 'bootinfo-set extracmd=loglevel=7'` 或 `epnbmc control 'bootinfo-set verbose=2'` 写入本机 BMC 的 NVS。用 `epnbmc control 'bootinfo-set verbose='` 恢复默认值 1。配置在 BMC 下次重新启动时生效，单独重启 D1s 会继续使用当前缓存。
 
@@ -61,6 +69,33 @@ BOE 启动画面的 0 档只显示居中 Logo，缺图时显示 `ePASS next`。1
 srgnboot 通过 `/chosen/srgn,touch-signature` 将触控标识交给 Linux，内容为 8 位十六进制 Chip ID 和 24 位十六进制 UID 拼接成的字符串。每个寄存器按 8 位十六进制数输出。读取失败时省略该属性，开机继续。
 
 在通行证上打开「设置 → 显示与外观 → 启动选项」，可选择「仅显示 Logo」「标准信息」（默认）或「滚动日志」。左右滑动选择，轻触写入 BMC，长按取消。设置页同时标出本次开机实际使用的档位。关机再开机后应用新档位。
+
+### 验证启动时序、救援和 OTA
+
+在已配对的 Android 测试机安装同一次构建的调试 APK 和 Android 测试 APK，保持手机解锁，按 ADB 目标指定手机。通过电脑端 `epntool usb devinfo` 和通行证的 `/proc/device-tree/chosen/srgn,bootinfo` 确认板型、端口及运行版本。将 `BMC_BLE_MAC` 和 `BMC_VERSION` 分别设为其中的 `bmc_ble_mac` 和 `bmc_version`。`capture` 会复位 D1s，先关闭写盘操作并同步文件系统。
+
+```sh
+sample=baseline1
+pkg=cc.iccmc.epassnext.manager
+epntool usb exec sync
+adb shell am instrument -w -r \
+    -e class cc.iccmc.epassnext.wireless.BootTimingBoardTest#timedBoot \
+    -e epassAddress "${BMC_BLE_MAC:?}" -e epassVersion "${BMC_VERSION:?}" \
+    -e bootAction capture -e sample "$sample" -e spiTrace no \
+    "$pkg.test/androidx.test.runner.AndroidJUnitRunner"
+```
+
+采集文件在管理器的 `cache/timed-boot/`，以样本名加 `.uart` 或 `.bmc` 结尾。用 `adb exec-out run-as "$pkg" cat "cache/timed-boot/$sample.bmc"` 读取。每次重枚举后确认同一台板，再用 `epntool usb exec dmesg` 核对系统事件。所有记录保存在仓库外。比较时固定电源、系统镜像、SD 卡、开机图、无线连接和 UART 波特率，分多轮取中位数。用 `spiTrace yes` 另录 SPI 页序列，跟踪会影响短帧响应时序。
+
+| 观测值 | 计时口径 |
+| --- | --- |
+| BMC 亮屏确认 | `SPI ready; releasing D1s reset` 到 `boot screen: lit` 的 BMC 毫秒差，包含 BootROM 和回报开销 |
+| 首级背光、系统交接 | 串口的 `FALCON backlight`、`FALCON opensbi`，从首级入口开始，单位为微秒 |
+| 进入用户空间、主界面首帧 | 从 Linux 自身时钟起算的 `Run /preinit` 与 `epass_app_timing: first NV12 commit`，后者为显示提交时刻 |
+
+通过 `bootAction rescue-bridge` 触发带屏救援。应在同一物理端口枚举 CDC 和 SWIO 复合桥，蓝牙管理连接应报告救援状态。只出现原生 FEL 表示救援桥未完成握手。在救援态可用 `bootAction history` 回读近期日志，`bootAction boot` 返回系统。另用 `bootAction fel` 核对原生 FEL。在任何写入前检查是否有未结束的 OTA。
+
+无线写入测试使用 `BootTimingBoardTest#installForBootTest`。把待测 BMC 应用或完整 ZIP 放在手机端管理器私有缓存 `cache/boot-test.bin` 或 `cache/boot-test.zip`。在上面命令中替换测试方法，将 `bootAction` 设为 `update-bmc` 或 `update-bundle`，另传 `-e bootImageSha256` 和已核对的文件摘要。前者单独提交 BMC，后者调用手机本地整包更新流程。完成后比对实际启动槽、`bmc_build`、`srgnboot_version` 及 NAND 各目标摘要。同一 BMC 源码搭配不同首级时，版本字符串可能相同。
 
 ## 根文件系统与用户数据
 
@@ -123,7 +158,7 @@ HYF2GQ4U（`C9 52`）在 75 MHz 四线读取时延迟一周期采样。正常启
 
 逐步操作、首次刷写及回读示例见[刷写与回读指南](flashing.md)。电脑端 `epntool` 固定本轮要传输的镜像内容，使用同一份数据核对发布清单并传输。USB 和无线传输前均[检查 boot.itb](../buildroot-next/flasher/boot_fit.py)，包括两个 FIT 的节点、CRC32、平台、内核加载地址及解压后的 RISC-V 镜像头。
 
-[首级链接布局](../packages/srgnboot/packed.ld)把 DDR 初始化和 gzip 解压器留在 SRAM。其余代码与数据压缩在同一份 `srgnboot.bin` 中，DDR 就绪后展开到 `0x43000000`，校验失败即停止。eGON 的首级区为 56 KiB，紧接 64 KiB 自定义 Logo 和 8 KiB 栈。BootROM 一次读入首级和 Logo，正常启动无需另取素材。
+[首级链接布局](../packages/srgnboot/packed.ld)把 DDR 初始化和 gzip 解压器留在 SRAM。`0x20000` 至 `0x3dfff` 可放最多 120 KiB 的 eGON 镜像，`0x3e000` 至 `0x3ffff` 留给 8 KiB 栈。普通路径把压缩程序展开到 `0x43000000`，开机图暂存 DDR 的 `0x41000000`，完成绘制后复用该区域。救援路径根据 eGON 偏移 `0x40` 的 `RVB1` 标识和后续三个小端 32 位字段（偏移、压缩长度、解压长度）单独解压桥到 `0x41000000`，从 `+28` 入口绘制带 BootInfo 的齿轮画面。救援无需解压普通程序或读取系统 NAND。
 
 [USB DFU](../packages/srgnboot/dfu.c) 与 [SPI0 OTA](../packages/srgnboot/ota.c) 共用[刷写逻辑](../packages/srgnboot/flash.c)。首级先检查可用好块容量，按 128 KiB 擦写并回读，跳过坏块，写完 rootfs 后擦除分区内剩余好块。OpenSBI 先整包校验 FIT 再写入。维护复用正常启动的 C8 页眉和硬件信息，在[刷写进度画面](flashing.md#看板端刷写进度)的中央显示当前分区和进度，点屏失败仍可刷写。
 
