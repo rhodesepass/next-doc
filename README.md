@@ -31,7 +31,7 @@ git clone https://github.com/rhodesepass/next-doc.git next-doc
 - **开发独立应用**可从 [SDK 编译与制包示例](applications.md#用-sdk-编写原生应用)开始，了解 LVGL、侧键事件、自绘缓冲区和应用数据目录。
 - **接入侧滑输入法**见[编辑、终端和副屏三种模式](applications.md#板端字符输入)、[SDK 接入示例](applications.md#侧滑输入法-epass-ime)和[输入法测试](testing.md#侧滑输入法)。
 - **发布第三方应用**见[上架指南](app-publishing.md)，从公开源码、提交登记 PR 到提醒维护者，首次上架和后续更新都适用。
-- **开发联网应用**见 [BMC TCP 与应用 TLS](connections.md#bmc-tcp-与应用-tls) 和 [哔哩哔哩客户端](https://github.com/inapp123/epass-bilibili)。
+- **开发联网应用**见 [epnetwork 3、TLS、HTTP 与后台监听](epnetwork.md) 和 [手机复用应用网络](connections.md#手机复用应用网络)。
 - **跟踪启动过程**见[启动、存储与维护](boot-and-images.md)。正常启动和无线 OTA 使用 BMC 内嵌的首级，USB DFU 使用主机从镜像目录注入的首级。
 - **升级旧板或核对 BMC 分区**见 [BMC 分区和手机迁移](bmc-layout.md)。包含开机图、擦身记录、断电续做及电脑清空恢复的范围。
 - **核对 NAND 容量或升级后可用空间**见[芯片与分区](hardware-and-firmware.md#spi1-系统-nand)、[用户卷扩容](boot-and-images.md#已有用户卷自动扩容)、[运行时检查](linux.md#检查运行时的-nand-与用户卷)和[模拟测试](testing.md#spi-nand-与-fel-擦除)。
