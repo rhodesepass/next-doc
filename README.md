@@ -31,7 +31,7 @@ git clone https://github.com/rhodesepass/next-doc.git next-doc
 - **开发独立应用**可从 [SDK 编译与制包示例](applications.md#用-sdk-编写原生应用)开始，了解 LVGL、侧键事件、自绘缓冲区和应用数据目录。
 - **接入侧滑输入法**见[编辑、终端和副屏三种模式](applications.md#板端字符输入)、[SDK 接入示例](applications.md#侧滑输入法-epass-ime)和[输入法测试](testing.md#侧滑输入法)。
 - **发布第三方应用**见[上架指南](app-publishing.md)，从公开源码、提交登记 PR 到提醒维护者，首次上架和后续更新都适用。
-- **开发联网应用**见 [BMC TCP 与应用 TLS](connections.md#bmc-tcp-与应用-tls) 和 [哔哩哔哩客户端](https://github.com/inapp123/epass-bilibili)。
+- **开发联网应用**见 [epnetwork 3、TLS、HTTP 与后台监听](epnetwork.md) 和 [手机复用应用网络](connections.md#手机复用应用网络)。
 - **跟踪启动过程**见[启动、存储与维护](boot-and-images.md)。正常启动和无线 OTA 使用 BMC 内嵌的首级，USB DFU 使用主机从镜像目录注入的首级。
 - **升级旧板或核对 BMC 分区**见 [BMC 分区和手机迁移](bmc-layout.md)。包含开机图、擦身记录、断电续做及电脑清空恢复的范围。
 - **核对 NAND 容量或升级后可用空间**见[芯片与分区](hardware-and-firmware.md#spi1-系统-nand)、[用户卷扩容](boot-and-images.md#已有用户卷自动扩容)、[运行时检查](linux.md#检查运行时的-nand-与用户卷)和[模拟测试](testing.md#spi-nand-与-fel-擦除)。
@@ -44,4 +44,5 @@ git clone https://github.com/rhodesepass/next-doc.git next-doc
 - **改供电、触摸、BMC 通信或查板图**：[硬件与固件](hardware-and-firmware.md)。先确认板型，再对照设备树、引脚表和固件接口。
 - **改手机管理、无线文件或投屏**见[连接与客户端](connections.md)。排查[文件管理](connections.md#android-文件管理)和[擦身名册同步](connections.md#擦身名册同步与故障排查)时，可从[主机回归测试](testing.md#无线文件与管理器)开始。
 - **修改内核或排查显示、视频和 DMA 问题**见 [D1s Linux 移植与驱动](linux.md)，包括 IOMMU、CMA、启动画面交接和外设驱动对照表。
+- **扩展 USB 模式** 见 [USB 插件的安装和开发](usb-plugins.md)。电脑使用通行证的 BLE 见[蓝牙适配器](connections.md#蓝牙适配器)和 [SPI0 HCI 通道](linux.md#spi0-蓝牙控制器)。
 - **查阅规格与配置**见 [参考文件](references/README.md)，包括芯片手册、板型说明、发布配置及工位自检入口。

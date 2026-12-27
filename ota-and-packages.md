@@ -11,7 +11,7 @@ Android 管理器的「应用 → 在线」和「设备 → 系统更新」共�
 | 设备 → 系统更新 | 系统固件、主界面、USB 服务、无线文件服务、远程显示、字体和两项预装程序 | 系统 ZIP 和 `output/images/packages/*.eppk` |
 | 应用 → 在线 / 应用包 | 用户安装的应用，可单独安装、更新、降级和移除 | `output/images/apps/*.eppk` 或开发者提供的单包 |
 
-预装程序仅有「快速上手」（首次向导）和「无线副屏」入口。经典游戏、EP-NICCC、电子书、看图、音乐、视频和终端独立出包，按需安装。系统 ZIP 不携带这些应用，更新系统不会顺带升级它们。通行证上从「设置 → 系统维护 → 系统与应用更新」也能安装 `/root/packages/` 或 `/sd/packages/` 中的本地 `.eppk`。
+预装程序仅有「快速上手」（首次向导）和「无线副屏」入口。经典游戏、EP-NICCC、电子书、看图、音乐、视频、终端、[蓝牙适配器和 USB 副屏](usb-plugins.md)独立出包，按需安装。系统 ZIP 不携带这些应用，更新系统不会顺带升级它们。通行证上从「设置 → 系统维护 → 系统与应用更新」也能安装 `/root/packages/` 或 `/sd/packages/` 中的本地 `.eppk`。
 
 系统和应用都可以自行编译，无需发行私钥。包管理器不验证发布者签名，文件摘要和回读用于发现损坏，不能证明来源。设备程序以 root 权限运行，安装前请确认来源。蓝牙配对及会话加密独立于发布流程。
 
@@ -137,7 +137,7 @@ epntool package remove "$APP_ID" --storage sd
 | `/overlay/packages/` | NAND 的 apk 安装根，包含程序和包数据库 | 保留，重新核对兼容性和生效版本 |
 | `/sd/.epass/packages/`、`/sd/app/` | 卡上的 apk 安装根与手动放置的应用 | 不修改，插卡后重新识别 |
 
-构建时将 `/root/app_720` 和 `res/` 一起移入内置主界面组件 `epass-drm-app`，再挂载用户主目录。把首次向导完成标志移至 `/root/.epass/`，[S01app](../buildroot-next/board/rhodesisland/epass-next/overlay/etc/init.d/S01app) 和 [quick_start](https://github.com/rhodesepass/epass-applications/blob/f96f3193fc43a6db005af505a759a43d2700aa96/applications/quick_start/src/main.c) 共享同一个标志。保留设置后，系统升级不再触发首次向导。
+构建时将 `/root/app_720` 和 `res/` 一起移入内置主界面组件 `epass-drm-app`，再挂载用户主目录。把首次向导完成标志移至 `/root/.epass/`，[S01app](../buildroot-next/board/rhodesisland/epass-next/overlay/etc/init.d/S01app) 和 [quick_start](https://github.com/rhodesepass/epass-applications/blob/65f8bf72f3b23bb754f749cd1d2a7e37e6bfd188/applications/quick_start/src/main.c) 共享同一个标志。保留设置后，系统升级不再触发首次向导。
 
 ### 首次采用新布局
 
@@ -167,7 +167,7 @@ tar -tzf "$ARCHIVE"
 
 ### 防止系统自己产生旧副本
 
-[应用扫描器](https://github.com/rhodesepass/drm_app_neo/blob/1a489c4eb78fdc44abfb68cc1c13eda3f903ac41/src/apps/apps_cfg_parse.c) 在 D1s 上只读检查入口，避免无条件 chmod 导致整文件复制到 upper。[sync-apps](../buildroot-next/package/epntool/epntool.py) 上传到 `/usr/local/epass-debug/`，调试覆盖会标出来源，可用 `epntool package clear-debug` 撤销，rootfs 换版时自动隔离。构建时重新安装应用前会清理目标应用目录，避免已删除应用残留。
+[应用扫描器](https://github.com/rhodesepass/drm_app_neo/blob/e3bd6d370d1bafdaea5d798d194f996c2dab2292/src/apps/apps_cfg_parse.c) 在 D1s 上只读检查入口，避免无条件 chmod 导致整文件复制到 upper。[sync-apps](../buildroot-next/package/epntool/epntool.py) 上传到 `/usr/local/epass-debug/`，调试覆盖会标出来源，可用 `epntool package clear-debug` 撤销，rootfs 换版时自动隔离。构建时重新安装应用前会清理目标应用目录，避免已删除应用残留。
 
 ## 三、统一清单与版本选择
 
@@ -198,7 +198,7 @@ tar -tzf "$ARCHIVE"
 1. 先排除缺文件、校验失败、硬件或 ABI 不匹配的候选。用 ROM 清单中的 ID、包名、类型和应用 UUID 识别系统更新关系，用 `appconfig.json` 的 UUID 识别应用。格式字段 `version` 不参与软件版本比较。软件包版本采用 apk 语义，构建时一并校验 `app_ver`。
 2. 系统包只接受匹配的 NAND 更新。默认选择兼容的较高版本，同版优先 ROM。用户明确确认后允许使用低于 ROM 的系统包，选择记录绑定 rootfs 标识、ROM 版本、包名和目标版本。卸载更新后直接使用 ROM。保留被取代的安装记录，清理时经 apk 检查依赖并卸载，禁止直接删包目录。
 3. 用户包或手动应用与系统包 UUID 冲突时，保留文件并在管理页标出来源，不自动覆盖或替代系统入口。同一用户应用跨盘重复时，沿用用户明确选择，未选择时优先 NAND。拔卡后不把操作转移到另一副本。
-4. 使用选定版本的完整目录启动程序，图标、清单、可执行文件和资源取自同一份包。主界面和服务由监督脚本读取选择结果。[应用启动器](https://github.com/rhodesepass/drm_app_neo/blob/1a489c4eb78fdc44abfb68cc1c13eda3f903ac41/src/apps/apps.c) 负责显示、启动和管理进程。启动早期保留能直接运行的 ROM 主界面与首次向导，包数据库或 SD 异常不阻塞它们。
+4. 使用选定版本的完整目录启动程序，图标、清单、可执行文件和资源取自同一份包。主界面和服务由监督脚本读取选择结果。[应用启动器](https://github.com/rhodesepass/drm_app_neo/blob/e3bd6d370d1bafdaea5d798d194f996c2dab2292/src/apps/apps.c) 负责显示、启动和管理进程。启动早期保留能直接运行的 ROM 主界面与首次向导，包数据库或 SD 异常不阻塞它们。
 
 以无线副屏入口的更新为例，假设没有调试覆盖。
 
@@ -225,7 +225,7 @@ tar -tzf "$ARCHIVE"
 
 保留 [sdmount](../buildroot-next/board/rhodesisland/epass-next/overlay/usr/sbin/sdmount) 的单分区 VFAT 挂载和现有 `/sd/app` 手动目录。首版允许自包含的前台应用、游戏和文件打开器选择 SD。主界面、首次向导、后台服务、共享库及预装更新仅用 NAND。
 
-- **打包时**只接受普通文件和目录，统一使用 `root:root`。禁止软硬链接、特殊文件、依赖逐文件权限或扩展属性、大小写折叠后重名、FAT 不可表示的路径及超限文件。不得依赖安装脚本。应用按自身目录找资源，修正[终端串口脚本](https://github.com/rhodesepass/epass-applications/blob/f96f3193fc43a6db005af505a759a43d2700aa96/applications/terminal/src/session.c)等写死的路径。[VFAT 挂载和权限规则](https://docs.kernel.org/filesystems/vfat.html)
+- **打包时**只接受普通文件和目录，统一使用 `root:root`。禁止软硬链接、特殊文件、依赖逐文件权限或扩展属性、大小写折叠后重名、FAT 不可表示的路径及超限文件。不得依赖安装脚本。应用按自身目录找资源，修正[终端串口脚本](https://github.com/rhodesepass/epass-applications/blob/65f8bf72f3b23bb754f749cd1d2a7e37e6bfd188/applications/terminal/src/session.c)等写死的路径。[VFAT 挂载和权限规则](https://docs.kernel.org/filesystems/vfat.html)
 - **安装前**由板端复查包内容和目标盘。确认 `/sd` 是当前卡的实际挂载点，不能只检查目录是否存在。用 Linux 的 `STATX_MNT_ID_UNIQUE` 和本次启动标识绑定作业，插拔或重挂后旧作业失效，避免写到 NAND 的空挂载点或另一张卡。
 - **安装后**同时检查退出码、apk 损坏状态、完整文件清单和摘要。失败项标为“待修复”，不发布为可启动。单凭数据库中有记录无法判断安装成功。
 - **拔卡时**中止写入、撤下该卡的应用及扩展名关联。应用运行中若读卡失败，由监督进程处理退出并返回主界面。重新插卡后只刷新本卡，重查未完成的作业。应用应将存档写入 `/root/.epass/` 下的独立子目录，按来源和 UUID 区分。大型可下载资源可留卡上。

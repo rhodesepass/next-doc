@@ -36,7 +36,7 @@ Windows 下 `ePass Web Bridge` 的 USB 2.00 全速设备描述符和 Microsoft O
 
 ## 设备配网和飞行模式
 
-[无线网络页](https://github.com/rhodesepass/drm_app_neo/blob/1a489c4eb78fdc44abfb68cc1c13eda3f903ac41/src/ui_screens/screens/screen_wifi.c)沿用设置菜单的标题、焦点框和六行滚动列表。首行返回设置，默认选中扫描附近网络。网络名和信号强度分列显示，隐藏网络名称和密码使用[侧滑输入法](applications.md#侧滑输入法-epass-ime)。密码默认英文，以星号显示，开放网络留空。使用已保存网络的应用可以在前台复用 STA 租约，应用退出时释放。
+[通行证「设置 → 连接与设备 → 无线网络」](https://github.com/rhodesepass/drm_app_neo/blob/e3bd6d370d1bafdaea5d798d194f996c2dab2292/src/ui_screens/screens/screen_wifi.c)沿用设置菜单的六行滚动列表。首行返回设置，默认选中「扫描附近网络」。网络名和信号强度分列显示，隐藏网络名称和密码使用[侧滑输入法](applications.md#侧滑输入法-epass-ime)。密码默认英文，以星号显示，开放网络留空。
 
 在主界面「设置 → 连接与设备 → 无线网络」扫描或手动输入 2.4 GHz 网络。STA 试连取得 IP 后立即断开，再原子替换 `/root/.epass/wifi.conf` 中的一组凭据。文件权限为 0600，十六进制编码不提供加密。失败或超时保留原配置。「忘记已保存网络」删除配置。设置页创建的临时热点在退出该页时释放。
 
@@ -48,27 +48,39 @@ Windows 下 `ePass Web Bridge` 的 USB 2.00 全速设备描述符和 Microsoft O
 
 BMC 收到普通关机或充电结束请求后，等待 300 ms 再尝试关闭 Wi-Fi 和主电源。停网失败时保持供电，每隔 300 ms 重试，Linux 无需重发。停网成功后，C3 拒绝新建 Wi-Fi 连接和扫描，直至主电源再次成功开启。单独复位 D1s 时，旧的 APP READY 失效，须等新一轮就绪后才能访问无线文件。[启动与关机处理](../packages/bmc_fw/docs/boot-power.md)
 
-板端程序使用 [epnetwork](https://github.com/rhodesepass/epass-applications/blob/f96f3193fc43a6db005af505a759a43d2700aa96/applications/common/epnetwork/epnetwork.h)。在工作线程中用零初始化的 `epnetwork_lease_t` 调用 `epnetwork_acquire`，选择 `EPNETWORK_STA` 或 `EPNETWORK_AP`。用完在所有退出路径调用 `epnetwork_release`。已占用时返回 `-EBUSY`，未配网时 STA 返回 `-ENOENT`，飞行模式下禁止启动。应用只提供业务所需的连接方式选择，配网由主界面负责。
-
 ### BMC TCP 与应用 TLS
 
-SDK 的 epnetwork 2 使用 [C3 字节流](../packages/bmc_fw/main/bmc_tcp.c)。拿到本地 STA 租约后，零初始化 `epnetwork_tcp_t` 并调用 `epnetwork_tcp_open(&tcp, &lease, host, port)`。C3 在独立任务中解析 IPv4 地址并建立非阻塞 TCP。每个本地会话同时使用一个流。发送和接收按实际返回字节数推进，单次上限分别为 84 和 1920 字节。`-EAGAIN` 表示稍后重试，非空读请求返回 0 表示对端结束。遇到其他错误应关闭连接，不重发不确定是否已被消费的数据。退出时先 `epnetwork_tcp_close`，再释放租约。
+通行证「设置 → 连接与设备 → 无线网络 → 保持 Wi-Fi 连接」默认关闭。先保存一组网络，再打开此开关，系统会持有一份 STA 租约，掉线后重新连接。关闭开关只释放系统自己的租约。飞行模式优先，关闭飞行模式后仍按保存的开关恢复。要改配其他网络，请先关闭常开开关并退出占用网络的应用。忘记网络时也会取消常开。
 
-HTTPS 在 D1s 应用里链接静态 mbedTLS，使用上述接口作为 BIO。应用需要提供信任根、设置主机名、要求验证并检查系统时钟。可参考[哔哩哔哩客户端](https://github.com/inapp123/epass-bilibili)中的 `src/https.c`。升级 BMC 和 SDK 后重新链接应用。[Linux 快速轮询补丁](../buildroot-next/board/rhodesisland/epass-next/patches/linux/0056-epass-tcp-fast-poll.patch) 仅优化 net-tcp 请求，使用现有 network_request 节点。[0057](../buildroot-next/board/rhodesisland/epass-next/patches/linux/0057-epass-bmc-tcp-payload.patch) 在 SPI 帧里直接传送二进制负载，由内核转换为 sysfs 文本。必须与支持 pull 的 BMC 和 epnetwork 一起部署。应用这些补丁需重新展开内核源码并重新构建，单独 linux-rebuild 不会重新打补丁。
+应用使用 [epnetwork 3](epnetwork.md) 的 STA、AP、ANY 或 FOLLOW 策略。D1s 的 `epnetworkd` 汇总本地网络需求，C3 负责 DNS、IPv4 TCP 连接和监听。SDK 可选链接 TLS 和 HTTP 客户端。需要同版 BMC、根文件系统和 SDK，部署只更新主界面不会安装网络服务及信任根。
 
-C3 经 `network_request` 接受 `net-ap`、`net-sta` 和带会话令牌的 `net-drop`。本地会话持有 `/run/epnetwork.owner` 文件锁。进程异常退出后，主界面下次查询 `net-radio` 时可回收失去持有者的本地会话。令牌不匹配时不会停止新会话。手机管理热点沿用 BLE 所有权机制。切换飞行模式用 `net-flight 1` 和 `net-flight 0`。这些接口依赖同版 BMC、主界面、公共库和副屏。无线状态栏还依赖 `epass-fonts` 的新版图标子集，单独替换 `app_720` 会导致旧字库缺字。
+系统继续使用 `network_request`。内核的 [0056](../buildroot-next/board/rhodesisland/epass-next/patches/linux/0056-epass-tcp-fast-poll.patch) 优化 `net-tcp` 轮询，[0057](../buildroot-next/board/rhodesisland/epass-next/patches/linux/0057-epass-bmc-tcp-payload.patch) 将 SPI 二进制回复转换成 sysfs 文本。这两项已有补丁需要在解包内核时应用。
+
+### 手机复用应用网络
+
+手机「设备 → 无线连接」建立蓝牙会话。普通文件和素材传输优先借用通行证已就绪的本地 STA 或热点。手机校验设备地址和会话，操作结束时归还借用。没有本地网络时，手机按需创建和释放专用管理热点。手动配网试连和手机「设备 → 手机投屏」仍需独占网络，手机启动的投屏使用专用管理热点。
+
+现有网络无法访问或手机申请专用热点时，手机显示「暂时切换到设备热点」。选「保留当前连接」终止本次切网。选「切换热点」会中断应用 TCP 连接，专用热点使用结束后，通行证根据仍在持有的租约重建网络和监听。热点密码和地址可能变化，客户端须重新连接。BLE 中断时，管理热点由 C3 按所有者失联超时回收。旧版 BMC 没有 `wifi_share` 能力时仍走原管理热点流程。
+
+## 蓝牙适配器
+
+用数据线连接 Linux 电脑。在通行证上关闭飞行模式，先结束手机管理、蓝牙输入和升级操作，再选择「设置 → 连接与设备 → USB 模式 → 蓝牙适配器」。这个选项只在 USB 主机已连接且驱动节点可用时出现，每次插线都需要手动选择。接管失败时先确认蓝牙空闲，再核对各组件版本。
+
+电脑通过 `btusb` 和 BlueZ 使用 C3 的低功耗蓝牙。通行证暂停手机蓝牙管理、擦身通信和本机 BLE 输入，USB 管理命令也会断开。退出时在通行证上选择其他 USB 模式或拔线，等待本机蓝牙恢复。请在切换前结束电脑上的 BLE 连接。电脑选择性挂起时仍可能给通行证供电，挂起期间保留适配器。
+
+此模式仅支持 BLE，不提供经典蓝牙或耳机音频。默认使用真实控制器能力。开发者可在板端调试时从插件目录运行 `EPASS_HCI_COMPAT=1 ./usb_ble --usb`，由 C3 对一组经典蓝牙初始化查询和配置作兼容应答，并调整特性位。连接、配对、加密及 LE 的错误按实际结果返回。此开关用于后续兼容性试验，Windows 尚未验收。
+
+部署时先更新 C3 应用，再安装包含 [SPI0 HCI 通道](linux.md#spi0-蓝牙控制器)的内核与配套主界面、USB 服务，最后[安装蓝牙适配器应用](usb-plugins.md)。旧内核缺少设备节点，旧固件无法处理 op 10。调试方法见[蓝牙适配器联调](testing.md#蓝牙适配器联调)。
 
 ## USB 管理与无线管理
 
-通行证「设置 → 连接与设备 → USB 模式」可预选下次连接使用的模式。服务在 FunctionFS 枚举后恢复 `/root/.epass/epass_usb_mode` 中的选择并显示选单。已有模式时，自动弹出的选单可返回或等 30 秒收起。D1s 拔线后 MUSB 可能仍报告 `configured`，[补丁 0035](../buildroot-next/board/rhodesisland/epass-next/patches/linux/0035-usb-gadget-expose-udc-frame-number.patch)提供帧计数供[服务](https://github.com/rhodesepass/usb_aio_handler/blob/7378f4e3f6f5478a48bbd533dfb31b3fe0a74845/src/manager.c)判断断线，下一次枚举时再恢复模式。
+通行证「设置 → 连接与设备 → USB 模式」可预选下次连接使用的模式。服务在 FunctionFS 枚举后恢复 `/root/.epass/epass_usb_mode` 中的选择并显示选单。已有模式时，自动弹出的选单可返回或等 30 秒收起。D1s 拔线后 MUSB 可能仍报告 `configured`，[补丁 0035](../buildroot-next/board/rhodesisland/epass-next/patches/linux/0035-usb-gadget-expose-udc-frame-number.patch)提供帧计数供[服务](https://github.com/rhodesepass/usb_aio_handler/blob/b0417d659242b9ccd97bb1c2cf809380e12fd8f2/src/manager.c)判断断线，下一次枚举时再恢复模式。
 
 无线文件由 D1s 驱动 SPI0 时钟，通过 `/dev/epass-bmc-files` 交换数据。控制与小帧使用 24 MHz，大帧默认 32 MHz，每片载荷最多 4032 字节。客户端根据 C3 可用内存协商逻辑帧长，两端校验事务编号和 CRC。[epnfiles](../buildroot-next/board/rhodesisland/epass-next/src/epnfiles.c) 在逻辑写入完成 `fdatasync` 后回复。连续块之间先快速轮询，再按 1 ms 间隔等待。
 
 如果 SPI 确认丢失，C3 应使用原代次、序号和完整请求重发最近一笔事务。D1s 会返回已保存的结果，避免重复执行改名、删除等操作。同一代次和序号对应的请求内容发生变化时，更新后的文件服务只对这次冲突返回 `EPROTO`，仍保留原回执并接受下一笔事务。需要更改请求时应使用新的外层事务号。
 
-[USB 副屏脚本](../packages/epass-remote-disp/usb.sh)持有 `/run/epass-usb-display.lock` 后调用 `usbaioctl display`。USB 服务释放控制器并进入 `DISPLAY`，期间拒绝切换功能。[接收进程](../packages/epass-remote-disp/receiver.c)继承锁，父脚本异常退出时由内核终止接收进程。电脑断开连接不释放锁。脚本正常退出时自行拆除副屏 gadget，异常退出则由 USB 服务在取得锁后清理。两个组件可独立升级。仅在服务明确不识别 `display` 时，脚本才用 `none` 手动交接。副屏异常退出后的自动回收需要同时安装 USB 服务 1-r4 和远程显示服务 1-r5 或更高版本，详见[恢复与测试](testing.md#usb-服务恢复与测试)。
-
-旧服务的识别依据是 `usbaioctl display` 返回以 `ERR usage:` 开头的答复。脚本先记下 `greeter`、`epass`、`mtp` 或 `fido`，正常退出时恢复原功能。其他错误会中止启动。
+[USB 副屏脚本](../packages/epass-remote-disp/usb.sh)持有 `/run/epass-usb-plugin.lock` 后调用 `usbaioctl acquire display`。[接收进程](../packages/epass-remote-disp/receiver.c)继承锁，父脚本异常退出时由内核终止接收进程。结束电脑投屏会回到等待页，短按机身键选择「退出 USB 副屏」才会释放 USB。异常退出后由 USB 服务在取得锁后清理。旧系统接收器保留 `usbaioctl display` 接口，独立应用要求支持插件的服务。详见[恢复与测试](testing.md#usb-服务恢复与测试)。
 
 USB 和 Wi-Fi 设备信息包含 `platform=srgncity`、`arch=riscv64` 和 `model`。BLE 配对和管理信息使用 BMC 中同一份平台与型号。主机工具校时按平台和架构识别设备。型号供显示，配对和用户别名仍绑定 `device_id`。更改型号见[刷写指南](flashing.md#型号与平台)。
 
@@ -76,9 +88,9 @@ Android 管理器建立热点前读取手机当前 Wi-Fi 频率。设备声明 `
 且主连接位于 2.4 GHz 信道 1～11 时，通过加密 BLE 发送 `wifi-ap-owned N`，
 尽量让两条 Wi-Fi 连接共用信道，减少手机在两个信道之间切换的等待。其他情况由
 C3 扫描选频。已经运行的热点沿用原信道和会话。普通文件经 Wi-Fi 批量传输时，
-上传、下载和回读校验共用设备在 `/v1/capabilities` 公布的 `files_batch` 与 `files_burst_size`。BMC 把 lwIP 默认 TCP 发送缓冲限制为 4320 字节，给并发的 BLE 和 Wi-Fi 收发留出内存。排查长时间停滞时，保持蓝牙连接并连续下载大文件，对照 [BMC 批量传输说明](../packages/bmc_fw/docs/wifi-files.md#批量传输)检查可用堆和传输进度。
+上传、下载和回读校验共用设备在 `/v1/capabilities` 公布的 `files_batch` 与 `files_burst_size`。BMC 把 lwIP 默认 TCP 发送缓冲和接收窗口各限制为 2880 字节，给并发的 BLE 和 Wi-Fi 收发留出内存。排查长时间停滞时，保持蓝牙连接并连续下载大文件，对照 [BMC 批量传输说明](../packages/bmc_fw/docs/wifi-files.md#批量传输)检查可用堆和传输进度。
 
-**USB 管理**可用网页端或电脑的 `epntool usb`。Android 管理器只使用蓝牙和 Wi-Fi。在通行证选择「设置 → 连接与设备 → USB 模式 → 管理 APP」，D1s 的 `usb_aio_handler` 提供文件和命令接口。USB 模式选单在主界面，gadget 配置与枚举在独立守护进程中。若菜单已切换却连不上，先查物理端口、当前枚举模式及守护进程。能读取 `devinfo` 后，再检查目标文件和应用进程。[主机命令](../buildroot-next/package/epntool/README.md) · [USB 服务源码](https://github.com/rhodesepass/usb_aio_handler/tree/7378f4e3f6f5478a48bbd533dfb31b3fe0a74845/src)
+**USB 管理**可用网页端或电脑的 `epntool usb`。Android 管理器只使用蓝牙和 Wi-Fi。在通行证选择「设置 → 连接与设备 → USB 模式 → 管理 APP」，D1s 的 `usb_aio_handler` 提供文件和命令接口。USB 模式选单在主界面，gadget 配置与枚举在独立守护进程中。若菜单已切换却连不上，先查物理端口、当前枚举模式及守护进程。能读取 `devinfo` 后，再检查目标文件和应用进程。[主机命令](../buildroot-next/package/epntool/README.md) · [USB 服务源码](https://github.com/rhodesepass/usb_aio_handler/tree/b0417d659242b9ccd97bb1c2cf809380e12fd8f2/src)
 
 电脑复制文件时，按通行证的 USB 模式区分同名文件的处理。以下行为依赖 [Buildroot 的 USB 服务补丁](../buildroot-next/package/usb_aio_handler/README.md)。
 
@@ -202,7 +214,7 @@ epntool wifi --stop
 | 13～18 | 合成玉、至纯源石、热水壶、龙门币、十连寻访凭证、应急理智合剂 |
 | 19～24 | 高级作战记录、赤金、固源岩、扭转醇、D32 钢、金酒之杯 |
 
-维护[徽章底稿](https://github.com/rhodesepass/drm_app_neo/blob/1a489c4eb78fdc44abfb68cc1c13eda3f903ac41/tools/streetpass_badges.txt)时，每块首行依次为广播编号、名称和四个 RGB 色值，下方每行 32 格，`.`、`+`、`x`、`#` 依次对应色号 0～3。[生成器](https://github.com/rhodesepass/drm_app_neo/blob/1a489c4eb78fdc44abfb68cc1c13eda3f903ac41/tools/streetpass_badges.py)将三端底稿转换为 RGB565 调色板和点阵。配方锁定的脚本要求 `drm_app_neo/` 同级的 `mobile_app/`、`epass_bmc/` 分别指向 `epass-next-mobile/` 和 `packages/bmc_fw/`。先核对脚本中的 `ANDROID`、`WEB` 输出位置或在独立检出目录准备这些别名，再从工作区根目录运行 `python3 drm_app_neo/tools/streetpass_badges.py`。加 `--check` 可只核对三端资源。生成后执行 `python3 packages/bmc_fw/web/build_console.py` 打包离线页。
+维护[徽章底稿](https://github.com/rhodesepass/drm_app_neo/blob/e3bd6d370d1bafdaea5d798d194f996c2dab2292/tools/streetpass_badges.txt)时，每块首行依次为广播编号、名称和四个 RGB 色值，下方每行 32 格，`.`、`+`、`x`、`#` 依次对应色号 0～3。[生成器](https://github.com/rhodesepass/drm_app_neo/blob/e3bd6d370d1bafdaea5d798d194f996c2dab2292/tools/streetpass_badges.py)将三端底稿转换为 RGB565 调色板和点阵。配方锁定的脚本要求 `drm_app_neo/` 同级的 `mobile_app/`、`epass_bmc/` 分别指向 `epass-next-mobile/` 和 `packages/bmc_fw/`。先核对脚本中的 `ANDROID`、`WEB` 输出位置或在独立检出目录准备这些别名，再从工作区根目录运行 `python3 drm_app_neo/tools/streetpass_badges.py`。加 `--check` 可只核对三端资源。生成后执行 `python3 packages/bmc_fw/web/build_console.py` 打包离线页。
 
 手机未连接时，进入「擦身通信 → 打开徽章库」可离线新建、命名和管理多份画稿。已连接时点顶栏「徽章库」。[像素画编辑器](../epass-next-mobile/androidApp/src/main/java/cc/iccmc/epassnext/wireless/BadgeEditor.kt)直接处理四个小端 RGB565 色值和 256 字节像素索引，每字节从高位到低位排列四格。名片编辑器里的「完成」只更新草稿。「换一个匿名 ID」也要点「写入名片」才生效。
 
@@ -214,9 +226,9 @@ Android [名片协议](../epass-next-mobile/androidApp/src/main/java/cc/iccmc/ep
 
 在名片详情中选择「保存到徽章库」。Android 直接点对应记录下的同名按钮。两端都只收藏图案和配色，遇到相同图案时复用已有徽章。清空名册不影响收藏。
 
-在通行证上打开「03 擦身通信 → 编辑名片」。首次使用时入口显示「创建名片」。昵称、签名和徽章重命名使用[侧滑输入法](applications.md#侧滑输入法-epass-ime)。默认中文拼音，第 2 段上滑输入首选词。按住滑选候选，松手上屏。选词后从第 4 段下滑完成编辑，也可静止长按打开功能页，再点第 4 段。要放弃输入，在功能页选「取消」。昵称不能为空，输入页按 UTF-8 字节计数。昵称和签名先写入草稿，仍需保存名片。徽章重命名在「完成」时直接更新本机徽章库。[名片与徽章输入实现](https://github.com/rhodesepass/drm_app_neo/blob/1a489c4eb78fdc44abfb68cc1c13eda3f903ac41/src/ui_screens/screens/screen_streetpass.c)
+在通行证上打开「03 擦身通信 → 编辑名片」。首次使用时入口显示「创建名片」。昵称、签名和徽章重命名使用[侧滑输入法](applications.md#侧滑输入法-epass-ime)。默认中文拼音，第 2 段上滑输入首选词。按住滑选候选，松手上屏。选词后从第 4 段下滑完成编辑，也可静止长按打开功能页，再点第 4 段。要放弃输入，在功能页选「取消」。昵称不能为空，输入页按 UTF-8 字节计数。昵称和签名先写入草稿，仍需保存名片。徽章重命名在「完成」时直接更新本机徽章库。[名片与徽章输入实现](https://github.com/rhodesepass/drm_app_neo/blob/e3bd6d370d1bafdaea5d798d194f996c2dab2292/src/ui_screens/screens/screen_streetpass.c)
 
-进入「选择徽章」，上方「我的徽章」每页 12 格，最后一格「+」新建空白画布。分割线下方是全部预设。滑动选图，轻触选用，长按返回。超长按本地徽章约 1.2 秒可打开「移动」「重命名」「删除」「取消」。移动时滑动调整位置，轻触或长按保存顺序。删除需再次确认。板端[徽章库](https://github.com/rhodesepass/drm_app_neo/blob/1a489c4eb78fdc44abfb68cc1c13eda3f903ac41/src/system/badge_library.c)按显示顺序保存在 `/root/.epass/streetpass/badges.bin`，最多 64 枚。恢复出厂设置会清空徽章库。
+进入「选择徽章」，上方「我的徽章」每页 12 格，最后一格「+」新建空白画布。分割线下方是全部预设。滑动选图，轻触选用，长按返回。超长按本地徽章约 1.2 秒可打开「移动」「重命名」「删除」「取消」。移动时滑动调整位置，轻触或长按保存顺序。删除需再次确认。板端[徽章库](https://github.com/rhodesepass/drm_app_neo/blob/e3bd6d370d1bafdaea5d798d194f996c2dab2292/src/system/badge_library.c)按显示顺序保存在 `/root/.epass/streetpass/badges.bin`，最多 64 枚。恢复出厂设置会清空徽章库。
 
 选择「绘制徽章」可基于名片当前的图案创作，左上角实时预览。滑动选行，轻触锁定，再滑动选列。轻触给一格上色，重复点同色格可擦除。长按从选列回到选行，再长按打开工具栏。「图库」可以载入本地或预设图案。「撤销」可回退最近 16 步，包括调色、清空画布和换图。选「绘制」回到画布，选「完成」会将新画稿另存到徽章库并放入名片草稿。在工具栏长按可放弃本次绘制。
 
@@ -226,7 +238,7 @@ Android [名片协议](../epass-next-mobile/androidApp/src/main/java/cc/iccmc/ep
 
 命令行用 `epnbmc pass-status` 查看总开关 `enabled`、是否已确认 `confirmed` 和是否有名片 `configured`。`epnbmc pass-set NAME BIO [STYLE]` 只写名片，`epnbmc pass-mode auto|awake` 只改策略。首次开启需要知晓名片内容未经审核、公开后无法撤回、蓝牙广播可被关联追踪，以及自动模式关机后仍可能收发最多 24 小时。确认后使用 `epnbmc pass-enable on --confirm`，以后用 `epnbmc pass-enable off` 和 `epnbmc pass-enable on` 控制收发。
 
-[BMC](../packages/bmc_fw/main/bmc_pass.c) 使用 NimBLE 双广播实例和被动扩展扫描。实例 0 负责手机管理，实例 1 通过 BLE 扩展广播无连接交换 8 字节匿名 ID、昵称、签名和徽章。逻辑帧最多 480 字节，可选裸 DEFLATE，使用一到两个厂商数据段（`0xE9A5`、`0x02`/`0x82`），次级信道用 2M PHY。可从[通行证擦身界面](https://github.com/rhodesepass/drm_app_neo/blob/1a489c4eb78fdc44abfb68cc1c13eda3f903ac41/src/ui_screens/screens/screen_streetpass.c)、Android「擦身通信」、`epnbmc pass-*` 或[离线网页](../packages/bmc_fw/web/index.html)的名片工坊管理。
+[BMC](../packages/bmc_fw/main/bmc_pass.c) 使用 NimBLE 双广播实例和被动扩展扫描。实例 0 负责手机管理，实例 1 通过 BLE 扩展广播无连接交换 8 字节匿名 ID、昵称、签名和徽章。逻辑帧最多 480 字节，可选裸 DEFLATE，使用一到两个厂商数据段（`0xE9A5`、`0x02`/`0x82`），次级信道用 2M PHY。可从[通行证擦身界面](https://github.com/rhodesepass/drm_app_neo/blob/e3bd6d370d1bafdaea5d798d194f996c2dab2292/src/ui_screens/screens/screen_streetpass.c)、Android「擦身通信」、`epnbmc pass-*` 或[离线网页](../packages/bmc_fw/web/index.html)的名片工坊管理。
 
 开机时，Wi-Fi 会话、无线副屏、OTA 和快速配对广播会暂时挂起擦身。选「自动」时 D1s 关机后，C3 可定时唤醒交换名片，`MAINSYS` 与 `APP_CORE` 保持断电。记录先存 RTC 内存，满后写入 `storage` 分区。最长持续 24 小时，未接外电且有效电量读数低于 15% 时停止擦身唤醒。详见[休眠逻辑](../packages/bmc_fw/main/bmc_sleep.c)。
 
@@ -256,7 +268,7 @@ BMC 状态里的 `unread` 是**待同步记录数**。Linux 主界面经 `ble_pa
 
 ## 有线和无线副屏
 
-三种入口都运行 [`/usr/bin/epass-remote-disp`](../packages/epass-remote-disp/receiver.c)。
+有线入口需要[安装 USB 副屏](usb-plugins.md)，启动应用包内的 `usb_display`。两个无线入口继续运行 [`/usr/bin/epass-remote-disp`](../packages/epass-remote-disp/receiver.c)。
 
 | 从哪里启动 | 参数 | 连接与退出 |
 | --- | --- | --- |
@@ -272,7 +284,7 @@ BMC 状态里的 `unread` 是**待同步记录数**。Linux 主界面经 `ble_pa
 
 部署时一并更新 [BMC](../packages/bmc_fw/main/bmc_link.c)、无线文件服务和[副屏接收器](../packages/epass-remote-disp/receiver.c)，再启用手机投屏。三端支持上述交接的配套提交分别为 `52d4cab`、`aabee456` 和 `40a6571`。构建前按[工作区配置](workspace.md#联调首级和-bmc)核对实际源码。旧版配方锁定的 BMC 和接收器缺少该功能，单独更新文件服务无法完成交接。
 
-[副屏配方](../buildroot-next/package/epass-remote-disp/epass-remote-disp.mk)锁定的 [`4bab67c`](https://github.com/rhodesepass/epass-remote-disp/blob/4bab67c800e7c7e71ca3aba57677c6506b805b7f/controls.c) 使用[侧滑输入法](applications.md#侧滑输入法-epass-ime)。收到视频后短按机身键，选「输入字符」即可发送按键。构建时请[检查副屏覆盖](workspace.md#联调首级和-bmc)，以免误用旧版接收器。
+[副屏配方](../buildroot-next/package/epass-remote-disp/epass-remote-disp.mk)锁定的 [`a305b7c`](https://github.com/rhodesepass/epass-remote-disp/blob/a305b7cada5957a1186c95164a4380935c2bcd5e/controls.c) 使用[侧滑输入法](applications.md#侧滑输入法-epass-ime)。收到视频后短按机身键，选「输入字符」即可发送按键。构建时请[检查副屏覆盖](workspace.md#联调首级和-bmc)，以免误用旧版接收器。
 
 Linux [epass-cast](../packages/epass-remote-disp/linux/main.c) 默认按 VA-API、NVIDIA NVENC、CPU（x265）的顺序尝试 HEVC 编码。每个后端最多等待 5 秒获取首帧。重试沿用桌面门户授权，重新申请 PipeWire 连接。客户端收到完整首帧才发送配置和视频，首帧发出后通过桌面通知显示编码方式。传输失败或共享关闭时结束会话。显式选择 `--encoder va|nv|cpu` 可单独测试指定后端。退出时先等编码进程 0.5 秒，再强制结束仍未退出的进程。再等 0.5 秒仍无响应时，客户端报告超时并继续清理显示和 USB 资源。
 
@@ -303,7 +315,7 @@ Android 的[无线会话](../epass-next-mobile/androidApp/src/main/java/cc/iccmc
 - [androidApp](../epass-next-mobile/androidApp/) 管理 Android 的设备连接、权限、素材和设备工具，[cast](../epass-next-mobile/cast/) 负责屏幕采集、无线发送和共用的 x265 编码库。
 - [shared](../epass-next-mobile/shared/) 放 Android 和 iOS 共用的协议、设备标识及图像处理。[iosApp](../epass-next-mobile/iosApp/) 是 Xcode 宿主；iOS 目前提供通过已有 Wi-Fi 会话查询 Logo 状态的入口。
 
-Android「设备 → ePass 设置」通过 BLE 的 EFS1 操作 19 连接 `epnfiles`，由 [主界面 IPC 23](https://github.com/rhodesepass/drm_app_neo/blob/1a489c4eb78fdc44abfb68cc1c13eda3f903ac41/docs/ipc_reference.md#settings-子模块) 逐项校验、保存并返回当前设置。亮度 1～9 档，主题、启动画面和干员播放选项与设备菜单一致。日期时间与自动校时走 BMC 控制通道。配置无线网络时先试连，验证成功后保存 `/root/.epass/wifi.conf`。飞行模式和蓝牙策略留在本机设置。
+Android「设备 → ePass 设置」通过 BLE 的 EFS1 操作 19 连接 `epnfiles`，由 [主界面 IPC 23](https://github.com/rhodesepass/drm_app_neo/blob/e3bd6d370d1bafdaea5d798d194f996c2dab2292/docs/ipc_reference.md#settings-子模块) 逐项校验、保存并返回当前设置。亮度 1～9 档，主题、启动画面和干员播放选项与设备菜单一致。日期时间与自动校时走 BMC 控制通道。配置无线网络时先试连，验证成功后保存 `/root/.epass/wifi.conf`。飞行模式和蓝牙策略留在本机设置。
 
 「调试工具」收纳实时日志、诊断采集、网络配置、设备信息和电源控制。普通文件操作见 [Android 文件管理](#android-文件管理)。素材、软件包和 Logo 保留各自的专用写入流程。蓝牙诊断队列丢失的包数与页面截去的历史文本分开显示。配对记录写入失败时，检查手机存储后重新配对。
 

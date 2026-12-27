@@ -102,11 +102,15 @@
 | 忘记绑定 | — | 设备 → 忘记绑定 → 确认忘记。核对设备标识后断开连接并清除手机保存的绑定，下次需要重新配对。 |
 | 清除通行证上的绑定 | 设置 → 连接与设备 → 蓝牙与设备 → 选择已配对设备或「清除全部设备」 → 确认解绑 | — |
 | 配置无线网络 | 设置 → 连接与设备 → 无线网络 | 设备 → ePass 设置 → 连接与设备 → 无线网络 |
+| 保持 Wi-Fi 连接 | 设置 → 连接与设备 → 无线网络 → 保持 Wi-Fi 连接 | — |
+| 干员测控 | 应用 → 干员测控 | — |
 | 手动配置网络 | 设置 → 连接与设备 → 无线网络 → 手动输入网络 → 输入网络名称 → 完成 → 输入 Wi-Fi 密码 → 完成 | 设备 → ePass 设置 → 连接与设备 → 无线网络 → 配置局域网 → 验证并保存 |
 | 飞行模式 | 设置 → 连接与设备 → 飞行模式 | — |
 | USB 模式 | 设置 → 连接与设备 → USB 模式 | — |
 | 电脑管理设备 | 设置 → 连接与设备 → USB 模式 → 管理 APP | — |
 | 电脑传输文件 | 设置 → 连接与设备 → USB 模式 → 文件 / MTP | — |
+| 电脑使用通行证的 BLE | 设置 → 连接与设备 → USB 模式 → 蓝牙适配器 | — |
+| 电脑通过 USB 投屏 | 设置 → 连接与设备 → USB 模式 → USB 副屏 | — |
 | 日期和时间 | 设置 → 系统设置 → 日期和时间 | 设备 → ePass 设置 → 系统设置 → 设置日期和时间 |
 | 启动选项 | 设置 → 显示与外观 → 启动选项 | 设备 → ePass 设置 → 显示与外观 → 启动选项 |
 | 更换开机图 | — | 设备 → 开机 Logo |
@@ -181,7 +185,17 @@
 | 素材封面、暂无封面、暂无可用预览 | 「素材封面」是本机静图的无障碍说明。视频无法提取封面且无图标时显示「暂无封面」，没有可播放视频或可显示图片时显示「暂无可用预览」。 |
 | 配对新设备时，请在通行证上选择「设置 → 连接与设备 → 蓝牙与设备 → 配对新设备」，再用手机扫码或重新扫描。 | Android 管理器「设备 → 无线连接」底部常驻提示。灰色设备当前不可选择。扫描结果全部置灰时显示「暂无可连接的设备」。 |
 | 完成、验证并保存 | 通行证手动配网时，网络名称页选「完成」进入密码页，密码页选「完成」开始试连。开放网络密码留空。手机用「配置局域网 → 验证并保存」。「忘记已保存网络」删除通行证上的 Wi-Fi 凭据。 |
+| 干员测控、IEC 61850 后台演示，跟随 Wi-Fi 连接 | 通行证独立示例应用名称和说明，使用本地网络提供遥测、遥信、遥控和遥调。 |
+| 调度点名、是否确认本次点名？ | 干员测控通过主界面发起的确认弹窗，用户可以确认或拒绝。 |
+| 保持 Wi-Fi 连接、自动连接已保存的网络。 | 通行证无线网络页的开关和说明，默认关闭。开启后即使应用退出也保持连接，飞行模式时暂停。 |
+| 请先保存 Wi-Fi。 | 未配网时尝试开启「保持 Wi-Fi 连接」。 |
+| 暂时切换到设备热点、切换热点、保留当前连接 | 手机无法经现有网络管理通行证，或需要投屏专用热点时的确认框。说明「切换会中断通行证上应用的网络连接。操作结束后，通行证会按原设置重新联网。」 |
+| 已保留通行证当前的网络连接、请先结束当前的 Wi-Fi 管理操作 | 手机取消临时切网，或请求专用管理热点时仍有其他管理操作占用现有网络。 |
+| 通行证的网络状态已改变，请重试 | 手机借用已有网络前后，通行证的网络或会话发生变化。 |
 | 管理 APP、文件 / MTP | 「管理 APP」用于电脑网页和 `epntool usb`。「文件 / MTP」用于电脑文件管理器，新建同名文件会被拒绝。详见[两种 USB 模式](connections.md#usb-管理与无线管理)。 |
+| 蓝牙适配器 | 安装同名应用后，由 Linux 电脑接管通行证的 BLE，接管期间手机蓝牙管理与擦身通信暂停。仅本次 USB 连接生效。 |
+| USB 副屏 | 安装同名应用后，用数据线连接电脑显示电脑画面。无线投屏仍从「应用 → 无线副屏」进入。 |
+| USB 模式启动失败 | 插件接管失败后再次打开 USB 模式选单的提示。检查连接或应用后重试。 |
 | 关机充电 | 通行证关机后接入外电或充电时短按电源键，由首级短时显示电量。系统运行时的闪电图标用于指示充电状态。 |
 | 齿轮救援 | 设备已进入救援时，选择带「[救援]」标记的设备，按提示在 15 秒内短按一次电源键。正常配对从设置进入。 |
 | 上传、下载 | 以手机为参照。上传到通行证，从通行证下载到手机。文件管理按已传字节数显示进度，上传传完后显示「正在回读校验…」，校验和改名都成功后才提示完成。 |
@@ -210,4 +224,4 @@
 | 记录无法解析、末行可能尚未写完、徽章库已更新 | 手机管理器的提示。名册有坏行时保留有效记录，末行不完整时稍后刷新。若另一窗口改动了本机徽章库，核对后重新选择。 |
 | 没有关联“.so”文件的查看器 | 通行证文件页未找到查看器时，引号内显示所选文件的扩展名（含点）。无扩展名或扩展名过长时用「没有关联的查看器」。提示期间隐藏当前目录，切换选中项后恢复。 |
 
-核对入口可查[通行证设置](https://github.com/rhodesepass/drm_app_neo/blob/1a489c4eb78fdc44abfb68cc1c13eda3f903ac41/src/ui_screens/screens/screen_settings.c)、[蓝牙菜单](https://github.com/rhodesepass/drm_app_neo/blob/1a489c4eb78fdc44abfb68cc1c13eda3f903ac41/src/ui_screens/screens/screen_bluetooth.c)、[手机设备页](../epass-next-mobile/androidApp/src/main/java/cc/iccmc/epassnext/manager/ui/screens/DeviceDashboard.kt)、[手机设置页](../epass-next-mobile/androidApp/src/main/java/cc/iccmc/epassnext/wireless/EpassSettingsPage.kt)、[文件管理](../epass-next-mobile/androidApp/src/main/java/cc/iccmc/epassnext/wireless/DeviceFilesPage.kt)和[擦身通信](../epass-next-mobile/androidApp/src/main/java/cc/iccmc/epassnext/wireless/StreetPassPage.kt)。
+核对入口可查[通行证设置](https://github.com/rhodesepass/drm_app_neo/blob/e3bd6d370d1bafdaea5d798d194f996c2dab2292/src/ui_screens/screens/screen_settings.c)、[蓝牙菜单](https://github.com/rhodesepass/drm_app_neo/blob/e3bd6d370d1bafdaea5d798d194f996c2dab2292/src/ui_screens/screens/screen_bluetooth.c)、[手机设备页](../epass-next-mobile/androidApp/src/main/java/cc/iccmc/epassnext/manager/ui/screens/DeviceDashboard.kt)、[手机设置页](../epass-next-mobile/androidApp/src/main/java/cc/iccmc/epassnext/wireless/EpassSettingsPage.kt)、[文件管理](../epass-next-mobile/androidApp/src/main/java/cc/iccmc/epassnext/wireless/DeviceFilesPage.kt)和[擦身通信](../epass-next-mobile/androidApp/src/main/java/cc/iccmc/epassnext/wireless/StreetPassPage.kt)。
