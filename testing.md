@@ -189,14 +189,14 @@ python3 -m unittest discover -s package/epass-bmc-firmware/tests
 
 ## USB 服务恢复与测试
 
-联调「管理 APP」上传时，从工作区根目录进入 `usb_aio_handler/`，按[组件回归说明](../usb_aio_handler/README.md#管理-app-模式的文件上传)运行管道测试。核对已有 `.part` 保持原样、两个编号不能抢占同一目标或暂存、其他目录可并行上传、取消或断开后可重新上传。分别验证同一偏移的分块重发和相邻两个内容相同的分块。
+联调「管理 APP」上传时，从工作区根目录进入 `packages/usb_aio_handler/`，按[组件回归说明](../packages/usb_aio_handler/README.md#文件上传)运行管道测试。核对已有 `.part` 保持原样、两个编号不能抢占同一目标或暂存、其他目录可并行上传、取消或断开后可重新上传。分别验证同一偏移的分块重发和相邻两个内容相同的分块。
 
 用尚不存在的文件作为目标，发出首块后暂停。分别尝试直接创建同名目录、递归创建该路径下的子目录，以及通过目录别名创建同名目录。三次应答均应包含 `upload target busy`。再用递归创建命令复用已有父目录并新建同级目录，确认上传仍能完成。另起一次带偏移上传，在首块确认后的进度回调中模拟用户中断，核对旧文件未变且能立即重传。若在 USB 收发途中中断，应先重建连接再试。
 
 在已配置的 `buildroot-next/` 中，可给本次构建指定包含修复的干净工作副本。覆盖会跳过包内补丁，先确认所需改动都在该版本中。主机和目标包的源码路径应一致，版本都显示为 `custom`。
 
 ```sh
-src=$(realpath ../usb_aio_handler)
+src=$(realpath ../packages/usb_aio_handler)
 make -s -j16 USB_AIO_HANDLER_OVERRIDE_SRCDIR="$src" printvars \
     VARS='USB_AIO_HANDLER_VERSION HOST_USB_AIO_HANDLER_VERSION USB_AIO_HANDLER_OVERRIDE_SRCDIR HOST_USB_AIO_HANDLER_OVERRIDE_SRCDIR'
 make -j16 USB_AIO_HANDLER_OVERRIDE_SRCDIR="$src" usb_aio_handler-rebuild host-usb_aio_handler-rebuild
@@ -204,19 +204,58 @@ make -j16 USB_AIO_HANDLER_OVERRIDE_SRCDIR="$src" usb_aio_handler-rebuild host-us
 
 实机测试前检查正在运行的 `/proc/<pid>/exe` 和电脑端 `usbaiohost` 的来源。已安装的 USB 组件可能覆盖系统自带版本。`epntool usb hello` 的 `file_put=offset-sha256` 只表示设备支持带偏移上传，仍需核对两端版本和实际使用的上传协议。见[两种 USB 模式](connections.md#usb-管理与无线管理)。
 
-在设备本地运行 `usbaioctl status`。进程退出由 [S99usbaio](../buildroot-next/board/rhodesisland/epass-next/overlay/etc/init.d/S99usbaio) 监管。进程仍在运行时，按 [manager](https://github.com/rhodesepass/usb_aio_handler/blob/7378f4e3f6f5478a48bbd533dfb31b3fe0a74845/src/manager.c) 返回的状态区分：
+在设备本地运行 `usbaioctl status`。进程退出由 [S99usbaio](../buildroot-next/board/rhodesisland/epass-next/overlay/etc/init.d/S99usbaio) 监管。进程仍在运行时，查看[管理器](../packages/usb_aio_handler/src/manager.c)返回的状态。
 
 - `state=RETRYING func=-` 表示 gadget 初始化失败或 greeter 未能启动。服务按 2、4、8、16、30 秒的间隔重试，之后每 30 秒一次。收到 `menu` 时立即尝试一次，成功后才受理选单请求。
 - `state=NONE func=-` 表示已执行 `usbaioctl none`。定时重试和 `menu` 都不会重新绑定控制器。[终端串口会话](https://github.com/rhodesepass/epass-applications/blob/f96f3193fc43a6db005af505a759a43d2700aa96/applications/terminal/serial-session.sh)在切回外设角色后恢复原功能。如果进入会话前处于重试状态，则执行 `resume`。
-- `state=DISPLAY func=-` 表示 USB 副屏占用控制器或正在清理残留。服务等待副屏专用锁释放，清理成功后恢复投屏前的功能。服务中途重启则在锁释放后回到 greeter。可在设备本地检查 `/sys/kernel/config/usb_gadget/epass-display/UDC` 和 `/dev/ffs-display`。锁文件会保留，不能用文件存在与否判断占用。
+- `state=PLUGIN func=<id>` 且 `plugin=1` 表示[已安装的插件](usb-plugins.md)持有控制器。切换插件时可能短暂出现 `HANDOFF`。退出后确认 `plugin=0` 和原常规功能恢复，再试卸载。锁文件会保留，不能用文件存在与否判断占用。
+- `state=DISPLAY func=-` 是旧系统接收器使用副屏专用锁的兼容路径。两种副屏入口都可在设备本地检查 `/sys/kernel/config/usb_gadget/epass-display/UDC` 和 `/dev/ffs-display`。插件启动时还应核对 `functions/mass_storage.disk/lun.0/file` 指向应用目录内的驱动盘。
 
-在工作区根目录运行以下主机测试，模拟绑定失败、功能回退失败、重试和主动释放，并用 SIGKILL 终止持有副屏锁的测试子进程。测试替代了 USB 硬件和界面 IPC，实际枚举仍需上板验证。
+在工作区根目录运行以下[管理器测试](../packages/usb_aio_handler/tests/test_manager.c)，模拟绑定失败、功能回退失败、重试和主动释放，并用 SIGKILL 终止持有副屏锁的测试子进程。测试还检查插件交接、服务重启后的锁恢复，以及蓝牙适配器和其他插件各自的启动失败提示位。测试替代了 USB 硬件和界面 IPC，实际枚举仍需上板验证。
 
 ```sh
-cd usb_aio_handler
+cd packages/usb_aio_handler
 out=$(mktemp -d)
 cc -D_GNU_SOURCE -Wall -Wextra -Werror -Isrc tests/test_manager.c src/aio_log.c src/ctl_sock.c -o "$out/test_manager" && "$out/test_manager"
 ```
+
+## USB 插件联调
+
+连接数据线，在「设置 → 连接与设备 → USB 模式」检查四个内置选项。按[安装方法](usb-plugins.md)依次安装蓝牙适配器、USB 副屏，检查只出现已安装且硬件支持的条目。也要在菜单保持打开时安装、移除，等列表刷新后核对，不手动重启服务。退出插件再反向卸载，确认每次只移除对应入口。
+
+从菜单选择 USB 副屏，核对主机出现视频、光驱和 HID 接口。用 Linux 发送端投屏，检查接收端显示帧数和实际画面。断开投屏，短按机身键，在菜单中选择「退出 USB 副屏」，核对主界面和管理功能恢复。用[手势工具](input-testing.md)可重复测试应用层输入。
+
+## 蓝牙适配器联调
+
+在 Linux 主机上从 `epass_applications/` 根目录单独构建插件并运行测试，无需接板。
+
+```sh
+out=$(mktemp -d)
+cmake -S applications/usb_ble -B "$out" -DBUILD_TESTING=ON
+cmake --build "$out" --parallel 16
+ctest --test-dir "$out" --output-on-failure
+```
+
+- [传输测试](../epass_applications/applications/usb_ble/tests/test_ble.c)用本地套接字模拟 USB 端点和 HCI 设备，检查描述符、命令、事件、ACL 分片、反压和兼容开关。
+- [进程测试](../epass_applications/applications/usb_ble/tests/test_usb_plugin.c)用临时目录中的控制套接字和独占锁，检查重复启动、停止、启动失败、进程异常退出和服务断开。USB 服务自身的交接与恢复另见[管理器测试](#usb-服务恢复与测试)。
+- [gadget 测试](../epass_applications/applications/usb_ble/tests/test_gadget.c)在临时目录模拟 ConfigFS 和 FunctionFS，检查设备属性、UDC 绑定、帧号读取和失败清理，确认不会拆除其他进程已有的 gadget。
+
+实机联调时，先准备配套的 C3 固件、内核、USB 服务和主界面，再[安装蓝牙适配器应用](usb-plugins.md#安装和移除)。开发树尚未锁版时，按[开发版构建](usb-plugins.md#开发版构建)设置应用合集、USB 服务和主界面的源码覆盖。BMC 另按[工作区配置](workspace.md#联调首级和-bmc)设置 `EPASS_BMC_FIRMWARE_OVERRIDE_SRCDIR` 并保留构建目录排除规则。内核需从包含补丁的构建树重新解包并构建，已有源码只做 `linux-rebuild` 不会应用补丁。
+
+1. 在通行证上切到「管理 APP」，确认 BMC 的 `boot_ready` 为 1。需要单独检查 SPI 时，在已配置的 Buildroot 树交叉编译[测试程序](../buildroot-next/board/rhodesisland/epass-next/tests/hci_probe.c)，用 `epntool usb put` 传到板上临时目录后运行。程序会短暂接管蓝牙，验证互斥、畸形包、短读重试、控制器信息、兼容查询、超时归还和再次打开。关闭后分别用 `epnbmc ble ble-adv-status` 和 `epnbmc pass-status` 核对管理与擦身两组广播。无连接且允许管理广播时，前者应显示 `advertising=1` 和 `pending=0`。还要用另一台扫描器确认管理广播可见并可重连，擦身正常不足以证明手机管理已恢复。
+2. 在电脑上运行 `bluetoothctl list` 记录已有控制器。按[蓝牙适配器](connections.md#蓝牙适配器)切换后，用 `lsusb -t` 确认 `btusb`，再进入 `bluetoothctl`，用 `list` 确认新增的控制器并用 `select <地址>` 选中它。依次执行 `power on`、`scan le` 和 `scan off`，核对已知测试广播。只看到 USB 枚举无法证明射频工作正常。
+3. 选择可连接的测试外设，检查 GATT 服务发现和读写。若需配对，另测配对、断开后重连。切换回「管理 APP」并确认 `epntool usb devinfo`、手机蓝牙管理和擦身收发恢复，再分别测试拔线、空闲挂起、服务异常退出和已有手机连接时的拒绝行为。
+
+### 在电脑上查看 S3 短帧
+
+在 Linux 电脑上使用带 `python3-dbus` 和 `python3-gi` 的系统 Python。从 Buildroot 仓库根目录运行下列命令。脚本默认沿 sysfs 查找开发版 USB 设备 `1d6b:0207` 下的控制器。未找到时会退出，不会自动改用电脑的蓝牙。若当前终端已持有硬件锁，可直接执行第二行的 Python 命令。其他会话持锁时，请等它释放。
+
+```sh
+flock -n /tmp/epassnext-hw.lock \
+    /usr/bin/python3 board/rhodesisland/epass-next/tests/hci_s3.py
+```
+
+把 S3 设为发送短帧，等待出现 `ESP32-S3 短帧测试卡` 和 `CRC16 OK`。下一行是厂商编号 `0xe9a5` 和 71 字节数据。按 Ctrl+C 停止，或加 `--once --seconds 20` 限时收一帧。脚本只处理 BlueZ 本次上报的数据，相同的广播可能被控制器合并。要对照原有适配器，可在确认编号后加 `--adapter hci0`。该结果仅说明原有适配器收到了 S3，不能用作通行证转发的证据。
 
 ## 系统已启动，用 USB 留存状态
 

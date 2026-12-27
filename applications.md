@@ -134,7 +134,8 @@ D1s 独立播放器在开播和切换角度时读取 `MemAvailable`，用 [srgnv
 | 终端、快速上手、音视频播放器、阅读器、游戏、网络公共库 | `epass_applications`，见[平台应用登记表](https://github.com/rhodesepass/epass-applications/blob/f96f3193fc43a6db005af505a759a43d2700aa96/applications/CMakeLists.txt)和[配方](../buildroot-next/package/epass_applications/epass_applications.mk) | 构建目录为 `output/target/app/`，仅首次向导和无线副屏入口进入 `/rom/usr/lib/epass/apps/`，其余应用输出到 `output/images/apps/*.eppk`；`app_common` 静态库和头文件进入 staging，供其他包构建 |
 | 视频解码、旋转后处理与播放器诊断 | `srgnvdec`，见[库源码](https://github.com/rhodesepass/libsrgnvdec/tree/20c0e38ee0d227718accaa088f3fbf4b05227e21/src)和[配方](../buildroot-next/package/srgnvdec/srgnvdec.mk) | 主程序及媒体应用静态链接。D1s 配方选择 stable V4L2 stateless UAPI，启用 MP4、H.265 和 G2D 旋转；设备另装 `srgnvdec_play` |
 | USB 模式切换、设备管理接口、主机文件传输 | `usb_aio_handler`，见[设备端](https://github.com/rhodesepass/usb_aio_handler/tree/7378f4e3f6f5478a48bbd533dfb31b3fe0a74845/src)、[主机端](https://github.com/rhodesepass/usb_aio_handler/tree/7378f4e3f6f5478a48bbd533dfb31b3fe0a74845/pyhost)和[协议](https://github.com/rhodesepass/usb_aio_handler/blob/7378f4e3f6f5478a48bbd533dfb31b3fe0a74845/PROTOCOL.md) | 设备上 `/usr/sbin/usb_aio_handler` 管理 gadget，`usbaioctl` 本地控制；主机上 `usbaiohost` 通过 USB 通信。见 [USB 服务恢复与测试](testing.md#usb-服务恢复与测试) |
-| USB / Wi-Fi 副屏及主机发送端 | `epass-remote-disp`，见[接收端](../packages/epass-remote-disp/receiver.c)和[构建与操作说明](../packages/epass-remote-disp/README.md) | USB 选单启动 `/usr/bin/epass-remote-disp --usb`；[无线副屏入口](https://github.com/rhodesepass/epass-applications/blob/f96f3193fc43a6db005af505a759a43d2700aa96/applications/wifi_display/start.sh)启动同一程序的 `--wifi` 模式。Linux、Windows 客户端打包到 `/usr/share/epass-remote-disp/drivers.iso` |
+| USB 模式插件 | [应用声明及交接协议](usb-plugins.md)、[插件客户端](../epass_applications/applications/common/usb_plugin/) | `epass_applications` 在 D1s 上生成[蓝牙适配器](../epass_applications/applications/usb_ble/) `usb_ble`，`epass-remote-disp` 生成 USB 副屏 `usb_display`。安装后从「设置 → 连接与设备 → USB 模式」进入 |
+| 无线副屏及主机发送端 | `epass-remote-disp`，见[接收端](../packages/epass-remote-disp/receiver.c)和[构建与操作说明](../packages/epass-remote-disp/README.md) | [无线副屏入口](https://github.com/rhodesepass/epass-applications/blob/f96f3193fc43a6db005af505a759a43d2700aa96/applications/wifi_display/start.sh)启动 `/usr/bin/epass-remote-disp --wifi`。系统组件为旧版入口保留驱动盘，USB 副屏从自己的包目录读取 `drivers.iso` |
 | 干员目录、资源包与缩略图 | [epass-operators](../buildroot-next/package/epass-operators/src) | `epass-operators init` 建立目录，`watch` 跟踪变化；资源来自 `/assets` 与 `/sd/assets`，运行时缓存位于 `/run/epass-operators` |
 | 板端 BMC 命令、校时、无线文件服务、截图及硬件诊断 | [epass-tools 配方](../buildroot-next/package/epass-tools/epass-tools.mk)和[工具源码](../buildroot-next/board/rhodesisland/epass-next/src) | `epnbmc` 操作 BMC，`epnfiles` 处理文件与设备请求，`input-gesture` 回放触摸条与机身键输入，`epass-screenshot` 将当前 DRM 画面保存为 JPEG。`cedrus-probe`、`rot-probe`、`vectest` 用于硬件诊断 |
 | 字体缺字、图标子集、共享字体路径 | [epass-fonts 配方](../buildroot-next/package/epass-fonts/epass-fonts.mk) | 构建机按配置裁剪字体，设备从 `/usr/share/fonts/epass` 使用；staging 中提供 `epass-fonts.pc` |
@@ -163,7 +164,7 @@ D1s 独立播放器在开播和切换角度时读取 `MemAvailable`，用 [srgnv
 | --- | --- |
 | 显示与外观 | 主题、启动选项 |
 | 干员播放 | 跳过入场动画、不显示信息层、切换模式、自动切换间隔 |
-| 连接与设备 | 飞行模式、无线网络、蓝牙与设备、USB 模式、FIDO 令牌 |
+| 连接与设备 | 飞行模式、无线网络、蓝牙与设备、USB 模式（含[蓝牙适配器](connections.md#蓝牙适配器)）、FIDO 令牌 |
 | 系统设置 | 日期和时间、低电量自动关机 |
 | 系统维护 | 系统与应用更新、格式化数据盘、恢复出厂、重启系统 |
 
@@ -267,7 +268,8 @@ epntool sync-apps --only quick_start
 
 - 多台通行证接入时用 `epntool sync-apps --serial "$APP_SERIAL" --only quick_start` 指定目标。省略 `--serial` 时应只连接一台有序列号的管理 APP 设备。建目录、上传、刷新应用列表均沿用第一次选定的序列号。设备断开时请核对连接后重试。`--dry-run` 无需连接设备。
 - `--only quick_start` 会重建 `epass_applications`，只上传选中的应用目录；`--only epass_drm_app` 会更新 `app_720` 和资源。无筛选时，按 `SYNC_APPS` 清单依次同步。清单在重建前会检查 `output/target` 是否已有目标文件，所以首次新增应用应先用 Buildroot 构建对应包，再运行同步命令。[选择和上传逻辑](../buildroot-next/package/epntool/epntool.py)
-- 副屏用 `epntool sync-apps --only epass-remote-disp --dry-run` 核对同步清单，确认后去掉 `--dry-run`。接收器和 `drivers.iso` 同步到 `/usr/local/epass-debug/components/display/`。若只改了应用列表里的启动脚本，选择 `--only wifi_display`。
+- 修改蓝牙适配器或它静态链接的 USB 插件客户端后，重建 `epass_applications` 并[重新打包安装 `usb_ble`](usb-plugins.md#开发版构建)。`--only usb_aio_handler` 只同步 USB 服务与控制工具。
+- 无线副屏用 `epntool sync-apps --only epass-remote-disp --dry-run` 核对同步清单，确认后去掉 `--dry-run`。接收器和 `drivers.iso` 同步到 `/usr/local/epass-debug/components/display/`。若只改了应用列表里的启动脚本，选择 `--only wifi_display`。调试独立的 USB 副屏时[重打应用包](usb-plugins.md)，系统组件覆盖不会改变已安装插件的入口。
 - 改静态库后，把实际链接它的包也加入本次重建。例如修改 `srgnvdec` 后验证主程序和视频播放器，用 `epntool sync-apps --only srgnvdec epass_drm_app video_player`。只上传 `srgnvdec_play` 更新的是诊断工具。
 - 修改字表或图标表后，常规增量构建会重新裁剪字库并更新依赖程序。更换字体母本时，同时更新共享字库的 `roles.conf` 与 Buildroot 配方版本，配套部署字库、主界面、应用和输入法。
 - `epntool sid` 和 `epntool usb sid` 读取 D1s SID、C3 BLE MAC、触控 Chip ID 和 UID。连接多台设备时用 `epntool sid --serial SERIAL` 选择设备。主程序的设备信息页也显示触控 Chip ID 和 UID，选中 UID 行可滚动查看完整编号。
