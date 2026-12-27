@@ -16,7 +16,7 @@ BOE 面板和 sun4i DRM 驱动内建。DSI 使用 mixer → TCON 路由，TCON T
 
 每次读写一个带 H4 类型的包。写入命令或 ACL，读出事件或 ACL。没有可读包或发送暂时受阻时返回 `EAGAIN`，需稍候重试。一次 SPI 交换仍会等待回应。收包缓冲区不足时返回 `EMSGSIZE`，下一次读可取同一包。空闲也要在 5 秒租期内读，通道不提供可读性通知。出现代次变化、超时、格式错误或会话失效时，关闭后重新接管。
 
-运行时 op 10 的负载从偏移 96 开始，请求字 5、响应字 11 给出长度。12 字节包头按小端存放非零会话号、方向内包号（各 32 位）、操作和状态（各 8 位）、H4 长度（16 位）。操作依次为 1 打开、2 启用兼容、3 发送、4 接收、5 关闭。两个方向的包号各从 1 开始，回绕跳过 0，控制操作用 0。同一包超时重试保持包号，C3 对重复发送去重并保留最后一次接收结果。状态 0 至 4 依次表示成功、稍后再试、拒绝、故障和已过期。详见[C3 固件的 `feature/ble-usb` 实现](https://github.com/rhodesepass/bmc_fw/blob/82244fcafbe1cc6aecebe3be29c1c960cd449398/main/bmc_hci.c)和[实机检查](testing.md#蓝牙适配器联调)。
+运行时 op 10 的负载从偏移 96 开始，请求字 5、响应字 11 给出长度。12 字节包头按小端存放非零会话号、方向内包号（各 32 位）、操作和状态（各 8 位）、H4 长度（16 位）。操作依次为 1 打开、2 启用兼容、3 发送、4 接收、5 关闭。两个方向的包号各从 1 开始，回绕跳过 0，控制操作用 0。同一包超时重试保持包号，C3 对重复发送去重并保留最后一次接收结果。状态 0 至 4 依次表示成功、稍后再试、拒绝、故障和已过期。详见[配套 C3 固件实现](https://github.com/rhodesepass/bmc_fw/blob/3428d94f8d617131bb40972eb74832974e2f5e24/main/bmc_hci.c)和[实机检查](testing.md#蓝牙适配器联调)。
 
 ## SPI1 NAND
 
@@ -145,7 +145,7 @@ NAND 启动后，板端运行 `sdmount mount` 可补建已挂载卡的 `app` 和
 
 旧版 SD 启动分区处理只在最后一个独立的 `root=` 参数为 `/dev/mmcblk0p2`，且 `/` 或 `/rom` 确实来自该分区时启用。分区布局与预期不符时停止初始化共享区。
 
-[主程序](https://github.com/rhodesepass/drm_app_neo/blob/1a489c4eb78fdc44abfb68cc1c13eda3f903ac41/src/system/sd_format.c)在进入确认页时读取内核的磁盘序号，确认后复核并获取 `/var/run/sdmount.lock`。重新插拔、换卡、取不到序号或挂载锁被占用时，退出维护页，核对卡后再进入确认。维护页退出时释放挂载锁和热插拔保护。
+[主程序](https://github.com/rhodesepass/drm_app_neo/blob/69ceacf9b4f2b9ad051565219f674528be8c2556/src/system/sd_format.c)在进入确认页时读取内核的磁盘序号，确认后复核并获取 `/var/run/sdmount.lock`。重新插拔、换卡、取不到序号或挂载锁被占用时，退出维护页，核对卡后再进入确认。维护页退出时释放挂载锁和热插拔保护。
 
 主程序将 `--epass-diskseq` 传给 [BusyBox fdisk](../buildroot-next/board/rhodesisland/epass-next/patches/busybox/0001-check-disk-generation-before-formatting.patch) 和 [dosfstools mkfs.fat](../buildroot-next/board/rhodesisland/epass-next/patches/dosfstools/0001-check-disk-generation-before-formatting.patch)。两个工具对实际打开的写入描述符执行 `BLKGETDISKSEQ`，因此需要随主程序配套部署。旧工具不支持该参数会报错。分区操作开始后拔卡，原卡可能已被部分改写，停止操作无法回滚。
 

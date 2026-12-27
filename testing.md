@@ -75,7 +75,7 @@ python3 buildroot-next/package/epass-tools/tests/test_pass_sync.py -v
 
 ## 联网应用
 
-在工作区根目录运行[网络租约测试](https://github.com/rhodesepass/epass-applications/blob/f96f3193fc43a6db005af505a759a43d2700aa96/applications/common/epnetwork/tests/lease.c)。示例使用单独检出的 `epass_applications/`。若只有 Buildroot 已展开的源码，可将 `apps` 改为 `buildroot-next/output/build/epass_applications-<配方提交号>`。
+在工作区根目录运行[网络租约测试](https://github.com/rhodesepass/epass-applications/blob/085bcfce99af04aefa190677e47aa862b4fd83fa/applications/common/epnetwork/tests/lease.c)。示例使用单独检出的 `epass_applications/`。若只有 Buildroot 已展开的源码，可将 `apps` 改为 `buildroot-next/output/build/epass_applications-<配方提交号>`。
 
 ```sh
 apps=epass_applications
@@ -88,7 +88,7 @@ cc -std=gnu11 -Wall -Wextra -Werror "$apps/applications/common/epnetwork/tests/l
 
 ## 没有接板时，先回放一次主菜单
 
-在 Linux 主机用 SDL 运行主 UI。需要宿主机编译器、SDL2、FFmpeg、FreeType、Fontconfig、libpng 和 libdrm 开发文件。下面从工作区根目录开始，在普通 shell 中构建 PC 程序；交叉编译工具链环境留给板端构建。已有 `drm_app_neo/build_pc/app_pc_720` 时可从第二段开始。[PC 构建配置](https://github.com/rhodesepass/drm_app_neo/blob/1a489c4eb78fdc44abfb68cc1c13eda3f903ac41/CMakeLists.txt)
+在 Linux 主机用 SDL 运行主 UI。需要宿主机编译器、SDL2、FFmpeg、FreeType、Fontconfig、libpng 和 libdrm 开发文件。下面从工作区根目录开始，在普通 shell 中构建 PC 程序；交叉编译工具链环境留给板端构建。已有 `drm_app_neo/build_pc/app_pc_720` 时可从第二段开始。[PC 构建配置](https://github.com/rhodesepass/drm_app_neo/blob/69ceacf9b4f2b9ad051565219f674528be8c2556/CMakeLists.txt)
 
 ```bash
 cmake -S drm_app_neo -B drm_app_neo/build_pc -DTARGET_PC=ON
@@ -106,14 +106,14 @@ file "$out/menu.bmp"
 
 从播放态开始，1500 毫秒时按住模拟机身键 100 毫秒再松开，4500 毫秒时写出 720×1280 的 BMP 并退出。打开图片应看到主菜单；若只见背景，先对照日志里的 `[sdl] autokey`、UI 初始化和 `EPASS_SHOT saved`。工作目录会影响 `./pcdata` 素材及设置。 [本例输出（PNG）](references/sdl-menu-720.png)
 
-`EPASS_AUTOKEY` 接受按时间排列的 `毫秒:键名[:持续毫秒]` 序列，逗号分隔；键名为 `end`、`left`、`right`、`enter`、`esc`。例如 `1500:end:100,2600:right,3500:enter` 可打开菜单、移动焦点并选择。需要检验按键逻辑时，把预期页面、焦点或退出码也写进断言。项目已有对比两次截图、检查模态窗口和长短按的 [SDL 输入回归脚本](https://github.com/rhodesepass/drm_app_neo/blob/1a489c4eb78fdc44abfb68cc1c13eda3f903ac41/scripts/test_sdl_input.py)；它要求同时构建 Debug 版 360 和 720 两个目标，并安装 Python Pillow。
+`EPASS_AUTOKEY` 接受按时间排列的 `毫秒:键名[:持续毫秒]` 序列，逗号分隔；键名为 `end`、`left`、`right`、`enter`、`esc`。例如 `1500:end:100,2600:right,3500:enter` 可打开菜单、移动焦点并选择。需要检验按键逻辑时，把预期页面、焦点或退出码也写进断言。项目已有对比两次截图、检查模态窗口和长短按的 [SDL 输入回归脚本](https://github.com/rhodesepass/drm_app_neo/blob/69ceacf9b4f2b9ad051565219f674528be8c2556/scripts/test_sdl_input.py)；它要求同时构建 Debug 版 360 和 720 两个目标，并安装 Python Pillow。
 
 ## 按改动选择测试
 
 应用包管理器的[发布检查](../buildroot-next/package/epass-packages/README.md#检查应用目录发布)包括制包解包、并发导入、组件和清单切换、无线读取。默认查找 `packages/srgnboot` 下的 `sha256.c` 与 `sha256.h`。源码单独存放时，用 `SRGNBOOT_DIR` 指向包含这两个文件的目录。
 
 - **擦身总开关**可用 `ctest --test-dir drm_app_neo/build_pc -R streetpass --output-on-failure` 回放两个主题下的取消、长按返回、首次开启和再次开启，覆盖先建名片与先开总开关两种顺序。运行 SDL 程序时设置 `EPASS_STREETPASS_NEW=1` 可模拟未创建名片、尚未确认的设备。控制器端执行 `python3 packages/bmc_fw/tests/test_bmc_pass.py`。
-- **改主程序逻辑**：在工作区根目录执行 `cmake --build drm_app_neo/build_pc -j`，再执行 `ctest --test-dir drm_app_neo/build_pc --output-on-failure`。用 `ctest --test-dir drm_app_neo/build_pc -N` 可以查看这个构建树登记了哪些用例。列表布局和菜单渲染还可用项目单列的 `check_catalog` 目标。[主程序测试入口](https://github.com/rhodesepass/drm_app_neo/tree/1a489c4eb78fdc44abfb68cc1c13eda3f903ac41/tests)
+- **改主程序逻辑**：在工作区根目录执行 `cmake --build drm_app_neo/build_pc -j`，再执行 `ctest --test-dir drm_app_neo/build_pc --output-on-failure`。用 `ctest --test-dir drm_app_neo/build_pc -N` 可以查看这个构建树登记了哪些用例。列表布局和菜单渲染还可用项目单列的 `check_catalog` 目标。[主程序测试入口](https://github.com/rhodesepass/drm_app_neo/tree/69ceacf9b4f2b9ad051565219f674528be8c2556/tests)
 - **改独立应用**时先在主机用 `-DBUILD_TESTING=ON` 配置 epass_applications，构建后运行 `ctest --test-dir "$BUILD" --output-on-failure`。`app_runtime` 测试信号、资源路径和设置存储，`app_ui` 用模拟 HAL 测试 LVGL、输入、双缓冲提交和异常清理。再用[独立 SDK 示例](applications.md#用-sdk-编写原生应用)检查编译和制包。首次设置、读卡、硬解、真实按键和显示时序按[用户态部署](applications.md)上板复测。
 - **改刷机工具或镜像**：在工作区根目录用 `python3 buildroot-next/package/epntool/test_epntool.py` 和 `python3 -m unittest discover -s buildroot-next/flasher/tests -p 'test_flash*.py'` 验证目标选择、桥接、写入和回读逻辑。再对计划使用的参数执行 `--dry-run` 并确认分区。写后按[刷写与回读](flashing.md)比对摘要，重启后再查实际功能。
 - **改触摸或显示**：先用[板端输入回放](input-testing.md)复现手势，再取[板端截图](screen-capture.md)核对界面。电极灵敏度、面板亮度、闪烁、撕裂和物理拔插需要在实物上观察；截帧只能说明采样时可读的缓冲内容。
@@ -207,7 +207,7 @@ make -j16 USB_AIO_HANDLER_OVERRIDE_SRCDIR="$src" usb_aio_handler-rebuild host-us
 在设备本地运行 `usbaioctl status`。进程退出由 [S99usbaio](../buildroot-next/board/rhodesisland/epass-next/overlay/etc/init.d/S99usbaio) 监管。进程仍在运行时，查看[管理器](../packages/usb_aio_handler/src/manager.c)返回的状态。
 
 - `state=RETRYING func=-` 表示 gadget 初始化失败或 greeter 未能启动。服务按 2、4、8、16、30 秒的间隔重试，之后每 30 秒一次。收到 `menu` 时立即尝试一次，成功后才受理选单请求。
-- `state=NONE func=-` 表示已执行 `usbaioctl none`。定时重试和 `menu` 都不会重新绑定控制器。[终端串口会话](https://github.com/rhodesepass/epass-applications/blob/f96f3193fc43a6db005af505a759a43d2700aa96/applications/terminal/serial-session.sh)在切回外设角色后恢复原功能。如果进入会话前处于重试状态，则执行 `resume`。
+- `state=NONE func=-` 表示已执行 `usbaioctl none`。定时重试和 `menu` 都不会重新绑定控制器。[终端串口会话](https://github.com/rhodesepass/epass-applications/blob/085bcfce99af04aefa190677e47aa862b4fd83fa/applications/terminal/serial-session.sh)在切回外设角色后恢复原功能。如果进入会话前处于重试状态，则执行 `resume`。
 - `state=PLUGIN func=<id>` 且 `plugin=1` 表示[已安装的插件](usb-plugins.md)持有控制器。切换插件时可能短暂出现 `HANDOFF`。退出后确认 `plugin=0` 和原常规功能恢复，再试卸载。锁文件会保留，不能用文件存在与否判断占用。
 - `state=DISPLAY func=-` 是旧系统接收器使用副屏专用锁的兼容路径。两种副屏入口都可在设备本地检查 `/sys/kernel/config/usb_gadget/epass-display/UDC` 和 `/dev/ffs-display`。插件启动时还应核对 `functions/mass_storage.disk/lun.0/file` 指向应用目录内的驱动盘。
 

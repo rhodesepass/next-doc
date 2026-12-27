@@ -2,14 +2,17 @@
 
 ePass Next（srgncity）正常上电依次运行 **D1s BootROM → srgnboot → OpenSBI → Linux → /preinit → BusyBox init → 主程序**。正常启动和无线系统 OTA 使用 ESP32-C3 上 BMC 应用内嵌的首级。USB DFU 则由主机从本次镜像目录注入首级，两者可能版本不同。构建版本由 [epass_next_defconfig](../buildroot-next/configs/epass_next_defconfig) 指定，当前为 Linux 7.3.9、OpenSBI 1.9。镜像脚本使用 Buildroot 传入的内核源码目录编译板级设备树并校验 CH32 协议头。
 
-Buildroot [系统版本](../buildroot-next/board/rhodesisland/epass-next/release-version)为 `2026.12.20.2`。下表列出四个组件的配方锁定版本。[local.mk](workspace.md#联调首级和-bmc) 可分别覆盖它们，已有设备还要核对实际安装的 BMC。
+Buildroot [系统版本](../buildroot-next/board/rhodesisland/epass-next/release-version)为 `2026.12.20.2`。下表列出启动和 USB 插件相关组件的配方锁定版本。[local.mk](workspace.md#联调首级和-bmc) 可分别覆盖它们，已有设备还要核对实际安装的 BMC。
 
 | 组件 | 锁定提交 | 功能 |
 | --- | --- | --- |
 | [uopbridge](../buildroot-next/package/uopbridge/uopbridge.mk) | `79a9d4f` | 从统一首级进入齿轮救援，绘屏前启用指令缓存 |
 | [srgnboot](../buildroot-next/package/srgnboot/srgnboot.mk) | `cc8f53e` | 统一正常启动与救援，按需从 SPI0 读取开机图并逐页校验 |
-| [bmc_fw](../buildroot-next/package/epass-bmc-firmware/epass-bmc-firmware.mk) | `0ee8b81` | 新旧分区兼容、单份开机图、分页传输和独立过渡固件 |
-| [epass_applications](../buildroot-next/package/epass_applications/epass_applications.mk) | `392bdc4` | 音乐播放器局部刷新、音频写入等待及菜单内切歌的滚动控制 |
+| [bmc_fw](../buildroot-next/package/epass-bmc-firmware/epass-bmc-firmware.mk) | `3428d94` | 新旧分区兼容、单份开机图、分页传输、独立过渡固件和 SPI0 蓝牙控制器接管 |
+| [epass_applications](../buildroot-next/package/epass_applications/epass_applications.mk) | `085bcfc` | 蓝牙适配器应用、USB 插件客户端和音乐播放器更新 |
+| [drm_app_neo](../buildroot-next/package/epass_drm_app/epass_drm_app.mk) | `69ceacf` | 根据已安装应用和硬件条件更新 USB 模式选单 |
+| [usb_aio_handler](../buildroot-next/package/usb_aio_handler/usb_aio_handler.mk) | `b0417d6` | 控制器交接、插件退出后的恢复和配套主机客户端 |
+| [epass-remote-disp](../buildroot-next/package/epass-remote-disp/epass-remote-disp.mk) | `d9bb09e` | 独立的 USB 副屏应用和系统无线副屏接收器 |
 
 核对已有产物时，将 `output/images/esp/manifest.json` 的 `srgnboot_sha256` 与 `output/images/srgnboot.bin` 的 SHA-256 对照。清单的 `source_revision` 指向 BMC 源码。覆盖构建时 `source_url` 为 `local-override`，另看 `source_dirty` 与 `source_tree_sha256`。无 Git 元数据时提交和修改状态为空，仍有源码摘要。安装及发布时还会核对应用描述、版本和 `app_elf_sha256`。[镜像与内嵌固件检查](../buildroot-next/package/epass-bmc-firmware/build.py)
 
@@ -105,7 +108,7 @@ adb shell am instrument -w -r \
 
 [preinit](../buildroot-next/board/rhodesisland/epass-next/overlay/preinit) 临时挂载 sysfs，确认 `ubi1` 对应 data 分区后，在 `/overlay` 挂载 `ubi1:rootfs_data`。只有卷数为零时才直接创建用户卷。data 不可用或已有用户卷无法挂载时保留数据并停止启动，由 BMC 接管救援。`/.factory_reset` 触发下一次启动的显式出厂清理，清除 NAND 上的设置、用户文件、包与隔离内容，不改 SD。
 
-[主程序](https://github.com/rhodesepass/drm_app_neo/blob/1a489c4eb78fdc44abfb68cc1c13eda3f903ac41/src/system/factory_reset.c)创建、同步、关闭临时文件并成功改名为 `/.factory_reset` 后，才请求清除 BMC 配对等数据。若已提示「恢复出厂已排定」，即使没有立即重启也不要再写入需保留的文件。下一次启动时，`epass-layout` 先同步 `/overlay/.resetting`，清理完成后再移除它。清理中断后会继续执行。[存储与启动故障处理](../buildroot-next/board/rhodesisland/epass-next/storage-recovery.md)
+[主程序](https://github.com/rhodesepass/drm_app_neo/blob/69ceacf9b4f2b9ad051565219f674528be8c2556/src/system/factory_reset.c)创建、同步、关闭临时文件并成功改名为 `/.factory_reset` 后，才请求清除 BMC 配对等数据。若已提示「恢复出厂已排定」，即使没有立即重启也不要再写入需保留的文件。下一次启动时，`epass-layout` 先同步 `/overlay/.resetting`，清理完成后再移除它。清理中断后会继续执行。[存储与启动故障处理](../buildroot-next/board/rhodesisland/epass-next/storage-recovery.md)
 
 ### 已有用户卷自动扩容
 
@@ -134,7 +137,7 @@ adb shell am instrument -w -r \
 - BusyBox 按 `inittab` 完成 `mount -a` 后立即执行 `S01app start`。脚本在后台运行主程序监督循环、干员资源监听和 BMC 时间同步；稍后 `rcS --started /etc/init.d/S01app` 继续其余启动项并跳过已经启动的 S01app。[inittab](../buildroot-next/board/rhodesisland/epass-next/overlay/etc/inittab) · [S01app](../buildroot-next/board/rhodesisland/epass-next/overlay/etc/init.d/S01app)
 - 板端重复执行 `/etc/init.d/S01app start` 会分别检查主监护、干员资源监听和校时进程，补启动已经退出的服务。执行 `stop` 或 `restart` 时，监护会一并终止本次会话中的前台应用和副屏接收器。等待约 4 秒仍有占用时命令失败，请先检查残留进程，再重试。
 - 监督循环在 `/root` 下工作。等待 SD 挂载任务结束后，`epass-packages boot` 先尝试[回收中断的安装任务](../buildroot-next/package/epass-packages/src/staging.c)，再生成目录及 `/run/epass-packages/live/` 下的选用入口。若刷新失败，脚本保留上次发布的入口和目录。首次启动还没有目录时，才尝试 `/rom` 中的内置组件和快速上手。缺少必要入口或存在同名目录冲突时，不写初始化标记。脚本先检查主程序文件，最多等 3 秒让 DRM DSI connector 出现，再初始化干员目录。缺少 `/root/.epass/.quick_start_done` 且快速上手可执行时，先运行 `quick_start/quick_start`，再启动 `drm_app/app_720`。只有在[向导末页确认](../epass_applications/applications/quick_start/src/main.c)后才写入完成标记，中途退出会在下次启动时再次显示向导。
-- 首次设置由 `quick_start` 在首帧提交成功后写 `boot_ready`，BMC 收到 `APP READY` 后停止本轮启动计时并清零连续失败计数。常规开机时，[显示线程](../drm_app_neo/src/driver/drm_warpper.c)须成功提交视频首帧，或将已绘制的菜单移入可见区域。[主程序](../drm_app_neo/src/main.c)还要确认 LVGL 已完成刷新、显示和 LVGL 线程仍在运行，才上报就绪。打包前核对[主界面配方](../buildroot-next/package/epass_drm_app/epass_drm_app.mk)选用的源码包含这项检查。BMC 通常等 30 秒，用户卷复制期间临时放宽至 5 分钟，结束后重新等 30 秒。连续 3 次未收到握手即进入齿轮救援。[首次设置握手](https://github.com/rhodesepass/epass-applications/blob/f96f3193fc43a6db005af505a759a43d2700aa96/applications/quick_start/src/main.c) · [BMC 超时处理](../packages/bmc_fw/main/bmc_debug.c)
+- 首次设置由 `quick_start` 在首帧提交成功后写 `boot_ready`，BMC 收到 `APP READY` 后停止本轮启动计时并清零连续失败计数。常规开机时，[显示线程](../drm_app_neo/src/driver/drm_warpper.c)须成功提交视频首帧，或将已绘制的菜单移入可见区域。[主程序](../drm_app_neo/src/main.c)还要确认 LVGL 已完成刷新、显示和 LVGL 线程仍在运行，才上报就绪。打包前核对[主界面配方](../buildroot-next/package/epass_drm_app/epass_drm_app.mk)选用的源码包含这项检查。BMC 通常等 30 秒，用户卷复制期间临时放宽至 5 分钟，结束后重新等 30 秒。连续 3 次未收到握手即进入齿轮救援。[首次设置握手](https://github.com/rhodesepass/epass-applications/blob/085bcfce99af04aefa190677e47aa862b4fd83fa/applications/quick_start/src/main.c) · [BMC 超时处理](../packages/bmc_fw/main/bmc_debug.c)
 - BMC 仅在 READY 超时时记失败，前两次自动重试。D1s 正常运行后单独复位会重新开始等待，等待期间重复复位不延时。上轮残留的 READY 不能开启本轮文件服务。[启动与复位处理](../packages/bmc_fw/docs/boot-power.md)
 - 主程序退出码由 S01app 解释。返回 0 结束监督，1 等待 2 秒后重启主程序，不卸载或重挂 SD，2 执行 `/tmp/appstart` 后重启，3 关机，5 执行 `srgn_config`，6 执行 `epass-remote-disp --wifi-managed`，接收器退出后重启主程序。其他退出码按崩溃处理，等待 2 秒后重启。[退出分派](../buildroot-next/board/rhodesisland/epass-next/overlay/etc/init.d/S01app)
 - `S98epnfiles` 等待软件包入口可执行，再启动 Linux 侧文件服务。`S99usbaio` 独立监督 USB gadget，检测到 quick_start 或主程序后再等 3 秒再检查 `usb_aio_handler`，入口尚未就绪时继续等待。因此从已看到主界面到主机 USB 枚举还有一段等待。[S98epnfiles](../buildroot-next/board/rhodesisland/epass-next/overlay/etc/init.d/S98epnfiles) · [S99usbaio](../buildroot-next/board/rhodesisland/epass-next/overlay/etc/init.d/S99usbaio)

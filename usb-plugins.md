@@ -52,7 +52,7 @@ epntool package remove usb_display --scope app
 
 蓝牙适配器由 [epass-applications](https://github.com/rhodesepass/epass-applications) 的 `eprv` 分支维护，在[应用登记表](../epass_applications/applications/CMakeLists.txt)中仅启用 D1s。USB 服务负责控制器交接和异常恢复。只重建 `usb_aio_handler` 不会更新蓝牙适配器。
 
-锁版前，在含插件配方的 Buildroot 构建树中把以下四个源码目录合并到本地 `local.mk`。按实际位置设置 `USB_PLUGIN_TREE`，保留其他包的配置。
+Buildroot 已[锁定配套提交](boot-and-images.md#从上电到主界面)。构建锁定版本时按[系统与应用发布](workspace.md#系统与应用发布)跳过本地覆盖。仅在联调工作副本时，将以下四个源码目录合并到本地 `local.mk`。按实际位置设置 `USB_PLUGIN_TREE`，保留其他包的配置。
 
 ```make
 USB_PLUGIN_TREE = $(abspath $(TOPDIR)/..)
