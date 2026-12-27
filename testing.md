@@ -189,7 +189,7 @@ python3 -m unittest discover -s package/epass-bmc-firmware/tests
 
 ## USB 服务恢复与测试
 
-联调「管理 APP」上传时，从工作区根目录进入 `usb_aio_handler/`，按[组件回归说明](../usb_aio_handler/README.md#管理-app-模式的文件上传)运行管道测试。核对已有 `.part` 保持原样、两个编号不能抢占同一目标或暂存、其他目录可并行上传、取消或断开后可重新上传。分别验证同一偏移的分块重发和相邻两个内容相同的分块。
+联调「管理 APP」上传时，从工作区根目录进入 `packages/usb_aio_handler/`，按[组件回归说明](../packages/usb_aio_handler/README.md#文件上传)运行管道测试。核对已有 `.part` 保持原样、两个编号不能抢占同一目标或暂存、其他目录可并行上传、取消或断开后可重新上传。分别验证同一偏移的分块重发和相邻两个内容相同的分块。
 
 用尚不存在的文件作为目标，发出首块后暂停。分别尝试直接创建同名目录、递归创建该路径下的子目录，以及通过目录别名创建同名目录。三次应答均应包含 `upload target busy`。再用递归创建命令复用已有父目录并新建同级目录，确认上传仍能完成。另起一次带偏移上传，在首块确认后的进度回调中模拟用户中断，核对旧文件未变且能立即重传。若在 USB 收发途中中断，应先重建连接再试。
 
@@ -208,17 +208,26 @@ make -j16 USB_AIO_HANDLER_OVERRIDE_SRCDIR="$src" usb_aio_handler-rebuild host-us
 
 - `state=RETRYING func=-` 表示 gadget 初始化失败或 greeter 未能启动。服务按 2、4、8、16、30 秒的间隔重试，之后每 30 秒一次。收到 `menu` 时立即尝试一次，成功后才受理选单请求。
 - `state=NONE func=-` 表示已执行 `usbaioctl none`。定时重试和 `menu` 都不会重新绑定控制器。[终端串口会话](https://github.com/rhodesepass/epass-applications/blob/f96f3193fc43a6db005af505a759a43d2700aa96/applications/terminal/serial-session.sh)在切回外设角色后恢复原功能。如果进入会话前处于重试状态，则执行 `resume`。
-- `state=DISPLAY func=-` 表示 USB 副屏占用控制器或正在清理残留。服务等待副屏专用锁释放，清理成功后恢复投屏前的功能。服务中途重启则在锁释放后回到 greeter。可在设备本地检查 `/sys/kernel/config/usb_gadget/epass-display/UDC` 和 `/dev/ffs-display`。锁文件会保留，不能用文件存在与否判断占用。
+- `state=PLUGIN func=<id>` 且 `plugin=1` 表示[已安装的插件](usb-plugins.md)持有控制器。切换插件时可能短暂出现 `HANDOFF`。退出后确认 `plugin=0` 和原常规功能恢复，再试卸载。锁文件会保留，不能用文件存在与否判断占用。
+- `state=DISPLAY func=-` 是旧系统接收器使用副屏专用锁的兼容路径。两种副屏入口都可在设备本地检查 `/sys/kernel/config/usb_gadget/epass-display/UDC` 和 `/dev/ffs-display`。插件启动时还应核对 `functions/mass_storage.disk/lun.0/file` 指向应用目录内的驱动盘。
 
 在工作区根目录运行以下主机测试，模拟绑定失败、功能回退失败、重试和主动释放，并用 SIGKILL 终止持有副屏锁的测试子进程。测试替代了 USB 硬件和界面 IPC，实际枚举仍需上板验证。
 
 ```sh
-cd usb_aio_handler
+cd packages/usb_aio_handler
 out=$(mktemp -d)
 cc -D_GNU_SOURCE -Wall -Wextra -Werror -Isrc tests/test_manager.c src/aio_log.c src/ctl_sock.c -o "$out/test_manager" && "$out/test_manager"
 ```
 
+## USB 插件联调
+
+连接数据线，在「设置 → 连接与设备 → USB 模式」检查四个内置选项。按[安装方法](usb-plugins.md)依次安装蓝牙适配器、USB 副屏，检查只出现已安装且硬件支持的条目。也要在菜单保持打开时安装、移除，等列表刷新后核对，不手动重启服务。退出插件再反向卸载，确认每次只移除对应入口。
+
+从菜单选择 USB 副屏，核对主机出现视频、光驱和 HID 接口。用 Linux 发送端投屏，检查接收端显示帧数和实际画面。断开投屏，短按机身键，在菜单中选择「退出 USB 副屏」，核对主界面和管理功能恢复。用[手势工具](input-testing.md)可重复测试应用层输入。
+
 ## 蓝牙适配器联调
+
+先[安装蓝牙适配器应用](usb-plugins.md)，再按下面的步骤验证控制器。
 
 先准备同一版 C3、内核、USB 服务和主界面。开发树尚未锁版时在 Buildroot 的 `local.mk` 将 `EPASS_BMC_FIRMWARE_OVERRIDE_SRCDIR`、`USB_AIO_HANDLER_OVERRIDE_SRCDIR` 和 `EPASS_DRM_APP_OVERRIDE_SRCDIR` 分别指向对应工作树的 `packages/bmc_fw`、`packages/usb_aio_handler` 和 `packages/drm_app_neo`。保留 BMC 的构建目录排除规则。内核需从包含补丁的构建树重新解包并构建，已有源码只做 `linux-rebuild` 不会应用补丁。
 

@@ -12,7 +12,7 @@ BOE 面板和 sun4i DRM 驱动内建。DSI 使用 mixer → TCON 路由，TCON T
 
 ## SPI0 蓝牙控制器
 
-[补丁 0063](../buildroot-next/board/rhodesisland/epass-next/patches/linux/0063-power-supply-epass-bmc-hci.patch)在原有 `epass_bmc` 驱动中增加独占的 `/dev/epass-bmc-hci`。驱动沿用 SPI0 互斥锁、24 MHz 上限、2052 字节帧、CRC32 和启动代次。默认不开启轮询。USB 服务以 `O_RDWR` 打开设备，触发 C3 接管，关闭文件描述符后释放。主机侧使用 Linux 自带的 `btusb`。
+[补丁 0063](../buildroot-next/board/rhodesisland/epass-next/patches/linux/0063-power-supply-epass-bmc-hci.patch)在原有 `epass_bmc` 驱动中增加独占的 `/dev/epass-bmc-hci`。驱动沿用 SPI0 互斥锁、24 MHz 上限、2052 字节帧、CRC32 和启动代次。默认不开启轮询。[蓝牙适配器应用](usb-plugins.md)以 `O_RDWR` 打开设备，触发 C3 接管，关闭文件描述符后释放。主机侧使用 Linux 自带的 `btusb`。
 
 每次读写一个带 H4 类型的包。写入命令或 ACL，读出事件或 ACL。没有可读包或发送暂时受阻时返回 `EAGAIN`，需稍候重试。一次 SPI 交换仍会等待回应。收包缓冲区不足时返回 `EMSGSIZE`，下一次读可取同一包。空闲也要在 5 秒租期内读，通道不提供可读性通知。出现代次变化、超时、格式错误或会话失效时，关闭后重新接管。
 

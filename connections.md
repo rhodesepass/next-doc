@@ -64,9 +64,9 @@ C3 经 `network_request` 接受 `net-ap`、`net-sta` 和带会话令牌的 `net-
 
 电脑通过 `btusb` 和 BlueZ 使用 C3 的低功耗蓝牙。通行证暂停手机蓝牙管理、擦身通信和本机 BLE 输入，USB 管理命令也会断开。退出时在通行证上选择其他 USB 模式或拔线，等待本机蓝牙恢复。请在切换前结束电脑上的 BLE 连接。电脑选择性挂起时仍可能给通行证供电，挂起期间保留适配器。
 
-此模式仅支持 BLE，不提供经典蓝牙或耳机音频。默认使用真实控制器能力。开发者可在启动 USB 服务前设置 `EPASS_HCI_COMPAT=1`，由 C3 对一组经典蓝牙初始化查询和配置作兼容应答，并调整特性位。连接、配对、加密及 LE 的错误按实际结果返回。此开关用于后续兼容性试验，Windows 尚未验收。
+此模式仅支持 BLE，不提供经典蓝牙或耳机音频。默认使用真实控制器能力。开发者可在板端调试时从插件目录运行 `EPASS_HCI_COMPAT=1 ./usb_ble --usb`，由 C3 对一组经典蓝牙初始化查询和配置作兼容应答，并调整特性位。连接、配对、加密及 LE 的错误按实际结果返回。此开关用于后续兼容性试验，Windows 尚未验收。
 
-部署时先更新 C3 应用，再安装包含 [SPI0 HCI 通道](linux.md#spi0-蓝牙控制器)的内核与配套主界面、USB 服务。旧内核缺少设备节点，旧固件无法处理 op 10。调试方法见[蓝牙适配器联调](testing.md#蓝牙适配器联调)。
+部署时先更新 C3 应用，再安装包含 [SPI0 HCI 通道](linux.md#spi0-蓝牙控制器)的内核与配套主界面、USB 服务，最后[安装蓝牙适配器应用](usb-plugins.md)。旧内核缺少设备节点，旧固件无法处理 op 10。调试方法见[蓝牙适配器联调](testing.md#蓝牙适配器联调)。
 
 ## USB 管理与无线管理
 
@@ -76,9 +76,7 @@ C3 经 `network_request` 接受 `net-ap`、`net-sta` 和带会话令牌的 `net-
 
 如果 SPI 确认丢失，C3 应使用原代次、序号和完整请求重发最近一笔事务。D1s 会返回已保存的结果，避免重复执行改名、删除等操作。同一代次和序号对应的请求内容发生变化时，更新后的文件服务只对这次冲突返回 `EPROTO`，仍保留原回执并接受下一笔事务。需要更改请求时应使用新的外层事务号。
 
-[USB 副屏脚本](../packages/epass-remote-disp/usb.sh)持有 `/run/epass-usb-display.lock` 后调用 `usbaioctl display`。USB 服务释放控制器并进入 `DISPLAY`，期间拒绝切换功能。[接收进程](../packages/epass-remote-disp/receiver.c)继承锁，父脚本异常退出时由内核终止接收进程。电脑断开连接不释放锁。脚本正常退出时自行拆除副屏 gadget，异常退出则由 USB 服务在取得锁后清理。两个组件可独立升级。仅在服务明确不识别 `display` 时，脚本才用 `none` 手动交接。副屏异常退出后的自动回收需要同时安装 USB 服务 1-r4 和远程显示服务 1-r5 或更高版本，详见[恢复与测试](testing.md#usb-服务恢复与测试)。
-
-旧服务的识别依据是 `usbaioctl display` 返回以 `ERR usage:` 开头的答复。脚本先记下 `greeter`、`epass`、`mtp` 或 `fido`，正常退出时恢复原功能。其他错误会中止启动。
+[USB 副屏脚本](../packages/epass-remote-disp/usb.sh)持有 `/run/epass-usb-plugin.lock` 后调用 `usbaioctl acquire display`。[接收进程](../packages/epass-remote-disp/receiver.c)继承锁，父脚本异常退出时由内核终止接收进程。结束电脑投屏会回到等待页，短按机身键选择「退出 USB 副屏」才会释放 USB。异常退出后由 USB 服务在取得锁后清理。旧系统接收器保留 `usbaioctl display` 接口，独立应用要求支持插件的服务。详见[恢复与测试](testing.md#usb-服务恢复与测试)。
 
 USB 和 Wi-Fi 设备信息包含 `platform=srgncity`、`arch=riscv64` 和 `model`。BLE 配对和管理信息使用 BMC 中同一份平台与型号。主机工具校时按平台和架构识别设备。型号供显示，配对和用户别名仍绑定 `device_id`。更改型号见[刷写指南](flashing.md#型号与平台)。
 
@@ -254,7 +252,7 @@ BMC 状态里的 `unread` 是**待同步记录数**。Linux 主界面经 `ble_pa
 
 ## 有线和无线副屏
 
-三种入口都运行 [`/usr/bin/epass-remote-disp`](../packages/epass-remote-disp/receiver.c)。
+有线入口需要[安装 USB 副屏](usb-plugins.md)，启动应用包内的 `usb_display`。两个无线入口继续运行 [`/usr/bin/epass-remote-disp`](../packages/epass-remote-disp/receiver.c)。
 
 | 从哪里启动 | 参数 | 连接与退出 |
 | --- | --- | --- |

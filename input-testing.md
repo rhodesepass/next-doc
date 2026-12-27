@@ -38,4 +38,4 @@ epntool usb exec input-gesture /dev/input/event0 tap
 
 测试 USB 选单时先运行 `epntool usb exec usbaioctl status`。管理接口处在选择状态时可见 `state=ASKING func=epass`；再用 `epassctl ui get_screen` 或屏幕确认菜单已出现。选项随功能和连接状态生成，按当前高亮和列表逐项导航。[USB 选单](https://github.com/rhodesepass/drm_app_neo/blob/1a489c4eb78fdc44abfb68cc1c13eda3f903ac41/src/ui_screens/screens/screen_usbselect.c)
 
-进入 USB 副屏会切换 gadget，原来的 USB 管理命令随即失去连接。要观察切换过程，可以提前打开 BMC 转发的 D1s UART 控制台，在那边核对 `cat /tmp/appstart`、`pidof epass-remote-disp`，直接运行 `input-gesture`。主机结束共享后副屏会回到等待页；从机身菜单退出副屏、回到管理功能并重新确认设备身份后，再执行 `epntool usb devinfo`。普通前台应用也应先查对应 PID 或屏幕；`epassctl ui get_screen` 需要主程序正在运行。[连接方式](connections.md) · [副屏操作](../packages/epass-remote-disp/README.md)
+进入 USB 副屏会切换 gadget，原来的 USB 管理命令随即失去连接。要观察切换过程，可以提前打开 BMC 转发的 D1s UART 控制台，在那边核对 `cat /tmp/appstart`、`pidof usb_display`、`usbaioctl status`，直接运行 `input-gesture`。独立应用应显示 `func=display`、`plugin=1`，旧版接收进程名为 `epass-remote-disp`。主机结束共享后副屏会回到等待页，从机身菜单退出副屏、回到管理功能并重新确认设备身份后，再执行 `epntool usb devinfo`。普通前台应用也应先查对应 PID 或屏幕，`epassctl ui get_screen` 需要主程序正在运行。[连接方式](connections.md) · [副屏操作](../packages/epass-remote-disp/README.md)
