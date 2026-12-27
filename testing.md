@@ -196,7 +196,7 @@ python3 -m unittest discover -s package/epass-bmc-firmware/tests
 在已配置的 `buildroot-next/` 中，可给本次构建指定包含修复的干净工作副本。覆盖会跳过包内补丁，先确认所需改动都在该版本中。主机和目标包的源码路径应一致，版本都显示为 `custom`。
 
 ```sh
-src=$(realpath ../usb_aio_handler)
+src=$(realpath ../packages/usb_aio_handler)
 make -s -j16 USB_AIO_HANDLER_OVERRIDE_SRCDIR="$src" printvars \
     VARS='USB_AIO_HANDLER_VERSION HOST_USB_AIO_HANDLER_VERSION USB_AIO_HANDLER_OVERRIDE_SRCDIR HOST_USB_AIO_HANDLER_OVERRIDE_SRCDIR'
 make -j16 USB_AIO_HANDLER_OVERRIDE_SRCDIR="$src" usb_aio_handler-rebuild host-usb_aio_handler-rebuild
@@ -204,14 +204,14 @@ make -j16 USB_AIO_HANDLER_OVERRIDE_SRCDIR="$src" usb_aio_handler-rebuild host-us
 
 实机测试前检查正在运行的 `/proc/<pid>/exe` 和电脑端 `usbaiohost` 的来源。已安装的 USB 组件可能覆盖系统自带版本。`epntool usb hello` 的 `file_put=offset-sha256` 只表示设备支持带偏移上传，仍需核对两端版本和实际使用的上传协议。见[两种 USB 模式](connections.md#usb-管理与无线管理)。
 
-在设备本地运行 `usbaioctl status`。进程退出由 [S99usbaio](../buildroot-next/board/rhodesisland/epass-next/overlay/etc/init.d/S99usbaio) 监管。进程仍在运行时，按 [manager](https://github.com/rhodesepass/usb_aio_handler/blob/7378f4e3f6f5478a48bbd533dfb31b3fe0a74845/src/manager.c) 返回的状态区分：
+在设备本地运行 `usbaioctl status`。进程退出由 [S99usbaio](../buildroot-next/board/rhodesisland/epass-next/overlay/etc/init.d/S99usbaio) 监管。进程仍在运行时，查看[管理器](../packages/usb_aio_handler/src/manager.c)返回的状态。
 
 - `state=RETRYING func=-` 表示 gadget 初始化失败或 greeter 未能启动。服务按 2、4、8、16、30 秒的间隔重试，之后每 30 秒一次。收到 `menu` 时立即尝试一次，成功后才受理选单请求。
 - `state=NONE func=-` 表示已执行 `usbaioctl none`。定时重试和 `menu` 都不会重新绑定控制器。[终端串口会话](https://github.com/rhodesepass/epass-applications/blob/f96f3193fc43a6db005af505a759a43d2700aa96/applications/terminal/serial-session.sh)在切回外设角色后恢复原功能。如果进入会话前处于重试状态，则执行 `resume`。
 - `state=PLUGIN func=<id>` 且 `plugin=1` 表示[已安装的插件](usb-plugins.md)持有控制器。切换插件时可能短暂出现 `HANDOFF`。退出后确认 `plugin=0` 和原常规功能恢复，再试卸载。锁文件会保留，不能用文件存在与否判断占用。
 - `state=DISPLAY func=-` 是旧系统接收器使用副屏专用锁的兼容路径。两种副屏入口都可在设备本地检查 `/sys/kernel/config/usb_gadget/epass-display/UDC` 和 `/dev/ffs-display`。插件启动时还应核对 `functions/mass_storage.disk/lun.0/file` 指向应用目录内的驱动盘。
 
-在工作区根目录运行以下主机测试，模拟绑定失败、功能回退失败、重试和主动释放，并用 SIGKILL 终止持有副屏锁的测试子进程。测试替代了 USB 硬件和界面 IPC，实际枚举仍需上板验证。
+在工作区根目录运行以下[管理器测试](../packages/usb_aio_handler/tests/test_manager.c)，模拟绑定失败、功能回退失败、重试和主动释放，并用 SIGKILL 终止持有副屏锁的测试子进程。测试还检查插件交接、服务重启后的锁恢复，以及蓝牙适配器和其他插件各自的启动失败提示位。测试替代了 USB 硬件和界面 IPC，实际枚举仍需上板验证。
 
 ```sh
 cd packages/usb_aio_handler
@@ -227,9 +227,20 @@ cc -D_GNU_SOURCE -Wall -Wextra -Werror -Isrc tests/test_manager.c src/aio_log.c 
 
 ## 蓝牙适配器联调
 
-先[安装蓝牙适配器应用](usb-plugins.md)，再按下面的步骤验证控制器。
+在 Linux 主机上从 `epass_applications/` 根目录单独构建插件并运行测试，无需接板。
 
-先准备同一版 C3、内核、USB 服务和主界面。开发树尚未锁版时在 Buildroot 的 `local.mk` 将 `EPASS_BMC_FIRMWARE_OVERRIDE_SRCDIR`、`USB_AIO_HANDLER_OVERRIDE_SRCDIR` 和 `EPASS_DRM_APP_OVERRIDE_SRCDIR` 分别指向对应工作树的 `packages/bmc_fw`、`packages/usb_aio_handler` 和 `packages/drm_app_neo`。保留 BMC 的构建目录排除规则。内核需从包含补丁的构建树重新解包并构建，已有源码只做 `linux-rebuild` 不会应用补丁。
+```sh
+out=$(mktemp -d)
+cmake -S applications/usb_ble -B "$out" -DBUILD_TESTING=ON
+cmake --build "$out" --parallel 16
+ctest --test-dir "$out" --output-on-failure
+```
+
+- [传输测试](../epass_applications/applications/usb_ble/tests/test_ble.c)用本地套接字模拟 USB 端点和 HCI 设备，检查描述符、命令、事件、ACL 分片、反压和兼容开关。
+- [进程测试](../epass_applications/applications/usb_ble/tests/test_usb_plugin.c)用临时目录中的控制套接字和独占锁，检查重复启动、停止、启动失败、进程异常退出和服务断开。USB 服务自身的交接与恢复另见[管理器测试](#usb-服务恢复与测试)。
+- [gadget 测试](../epass_applications/applications/usb_ble/tests/test_gadget.c)在临时目录模拟 ConfigFS 和 FunctionFS，检查设备属性、UDC 绑定、帧号读取和失败清理，确认不会拆除其他进程已有的 gadget。
+
+实机联调时，先准备配套的 C3 固件、内核、USB 服务和主界面，再[安装蓝牙适配器应用](usb-plugins.md#安装和移除)。开发树尚未锁版时，按[开发版构建](usb-plugins.md#开发版构建)设置应用合集、USB 服务和主界面的源码覆盖。BMC 另按[工作区配置](workspace.md#联调首级和-bmc)设置 `EPASS_BMC_FIRMWARE_OVERRIDE_SRCDIR` 并保留构建目录排除规则。内核需从包含补丁的构建树重新解包并构建，已有源码只做 `linux-rebuild` 不会应用补丁。
 
 1. 在通行证上切到「管理 APP」，确认 BMC 的 `boot_ready` 为 1。需要单独检查 SPI 时，在已配置的 Buildroot 树交叉编译[测试程序](../buildroot-next/board/rhodesisland/epass-next/tests/hci_probe.c)，用 `epntool usb put` 传到板上临时目录后运行。程序会短暂接管蓝牙，验证互斥、畸形包、短读重试、控制器信息、兼容查询、超时归还和再次打开。关闭后分别用 `epnbmc ble ble-adv-status` 和 `epnbmc pass-status` 核对管理与擦身两组广播。无连接且允许管理广播时，前者应显示 `advertising=1` 和 `pending=0`。还要用另一台扫描器确认管理广播可见并可重连，擦身正常不足以证明手机管理已恢复。
 2. 在电脑上运行 `bluetoothctl list` 记录已有控制器。按[蓝牙适配器](connections.md#蓝牙适配器)切换后，用 `lsusb -t` 确认 `btusb`，再进入 `bluetoothctl`，用 `list` 确认新增的控制器并用 `select <地址>` 选中它。依次执行 `power on`、`scan le` 和 `scan off`，核对已知测试广播。只看到 USB 枚举无法证明射频工作正常。
