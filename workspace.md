@@ -20,7 +20,7 @@
 | `epass-next-mobile/` | Android 管理器、投屏模块、共享协议和 iOS 宿主 | [手机工程](../epass-next-mobile/README.md) |
 | `epass-next/` | 主板、FR4 侧键板和机械装配 | [硬件工程](../epass-next/README.md) |
 
-只在电脑上回放主菜单时，从 [drm_app_neo](https://github.com/rhodesepass/drm_app_neo) 检出 `libsrgnvdec` 分支到工作区的 `drm_app_neo/`，按[主菜单回放步骤](testing.md#没有接板时先回放一次主菜单)验证。其他可选仓库的本地目录见[源码对照表](#从构建目标找源码)。
+只在电脑上回放主菜单时，可从 [drm_app_neo](https://github.com/rhodesepass/drm_app_neo) 的 `libsrgnvdec` 主线检出源码，按[主菜单回放步骤](testing.md#没有接板时先回放一次主菜单)验证。参与开发时按[开发分支与主线](#开发分支与主线)选择分支。
 
 ### 给 AI Agent 的环境检查步骤
 
@@ -44,14 +44,23 @@ make epass_next_defconfig
 
 ## 从构建目标找源码
 
-F1C 和 ePass Next 共用以下组件仓库。每个仓库保留同一条原始历史，Next 从已有的 F1C 提交分支。更新 Next 时保留 F1C 分支、标签及其 Buildroot 锁定的提交。
+### 开发分支与主线
 
-| 源码目录或仓库 | F1C 分支 | Next 分支 |
+在 `rhodesepass` 的双平台仓库中，ePass Next 开发统一用 `dev/eprv`。按下表合入对应的 Next 主线，保留 F1C 分支、标签及其 Buildroot 锁定的提交。
+
+| 源码目录或仓库 | F1C 主线 | Next 主线 |
 | --- | --- | --- |
 | [epass-applications](https://github.com/rhodesepass/epass-applications) 检出为 `epass_applications/` | `master` | `eprv` |
 | [usb_aio_handler](https://github.com/rhodesepass/usb_aio_handler) 检出为 `usb_aio_handler/` | `master` | `eprv` |
 | [drm_app_neo](https://github.com/rhodesepass/drm_app_neo) 检出为 `drm_app_neo/` | `main` | `libsrgnvdec` |
-| `epass-fonts`、`epassctl` | `master` | `master` |
+| `web_devmanager` | `master` | `epass-next` |
+| `epass-fonts`、`epassctl`、`libsrgnvdec` | `master` | `master` |
+
+Next 独占仓库统一用 `dev`。其中 `buildroot-next`、`bmc_fw`、`tp_fw` 的主线为 `master`，`epass-next`、`epass-next-mobile`、`epass-remote-disp`、`next-doc`、`srgnboot`、`uopbridge` 的主线为 `main`。
+
+开发前运行 `git status -sb` 和 `git worktree list`，确认当前分支及未提交的工作。已有开发分支要保留本地提交，快进或合并最新主线。首次检出时优先跟踪同名远端开发分支，远端尚无该分支时从对应的 Next 主线建立本地分支，例如在 `drm_app_neo` 运行 `git switch --no-track -c dev/eprv origin/libsrgnvdec`。开发使用独立源码工作副本，避免修改 Buildroot 的 `dl/` 缓存和 `output/build/` 产物。
+
+### 对照构建版本
 
 手册中指向 GitHub 具体提交的源码链接对应包配方的原始源码。查看实际编入镜像的实现，还要核对包目录里的补丁和本地覆盖。检查发布版本时，在已配置的构建树里执行 `make -j8 BR2_PACKAGE_OVERRIDE_FILE= epass_applications epass_drm_app usb_aio_handler` 可跳过 `local.mk`。
 
