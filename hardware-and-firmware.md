@@ -65,7 +65,7 @@ BMC 按 NimBLE 读回的实际扫描活动计入擦身负载。`ble-pass-status`
 
 ESP32-C3 采用 4 MiB NOR。关于两版分区表、两个应用槽的物理顺序、单份开机图和擦身存储的容量，见 [BMC 分区和手机迁移](bmc-layout.md)。
 
-触控的只读寄存器 `0xa0` 返回 16 字节。第一个小端 32 位字为 CH32V006 Chip ID，随后三个小端 32 位字为出厂 UID，按芯片寄存器地址升序排列。srgnboot 在检查或更新触控固件之后读取该寄存器。[触控固件补丁](../buildroot-next/package/ch32-touch-firmware/0001-report-chip-signature-over-i2c.patch) · [首级 I²C 实现](../packages/srgnboot/touch-io.c)
+触控的只读寄存器 `0xa0` 返回 16 字节。第一个小端 32 位字为 CH32V006 Chip ID，随后三个小端 32 位字为出厂 UID，按芯片寄存器地址升序排列。srgnboot 在检查或更新触控固件之后读取该寄存器。[触控寄存器实现](../tp_fw/User/touch_registers.c) · [首级 I²C 实现](../packages/srgnboot/touch-io.c)
 
 **BMC** 在 `packages/bmc_fw/main/` 开发，Buildroot 的 `epass-bmc-firmware` 负责集成。CMake 使用工程 `sdkconfig` 的工作副本。核查当前固件 GPIO 时以这份配置为准，例如 SPI SCLK/CS 是 GPIO19/18，APP_CORE_DIS/MAINSYS_DIS 是 GPIO4/5。`uopbridge` 先用首级的公共板级源码构建 USB 桥，`srgnboot` 将该桥压缩到独立救援段，BMC 嵌入统一首级和触控固件。构建步骤见[更新统一首级](boot-and-images.md#更新-bmc-内嵌的统一首级)。普通 BMC 应用更新使用 `output/images/esp/epass_bmc.bin`，同目录还有初装所需的 bootloader、分区表及清单。[实际引脚配置](../packages/bmc_fw/sdkconfig) · [固件构建配方](../buildroot-next/package/epass-bmc-firmware/epass-bmc-firmware.mk) · [ESP 分区布局](../packages/bmc_fw/partitions.csv)
 
@@ -75,4 +75,4 @@ ESP32-C3 采用 4 MiB NOR。关于两版分区表、两个应用槽的物理顺�
 make -j8 CH32_TOUCH_FIRMWARE_OVERRIDE_SRCDIR= ch32-touch-firmware
 ```
 
-Chip ID 支持随 Buildroot 包补丁应用。已有构建目录时，先执行 `make -j8 CH32_TOUCH_FIRMWARE_OVERRIDE_SRCDIR= ch32-touch-firmware-dirclean` 让构建系统重新应用补丁。使用开发检出构建时，该检出需包含相同改动。
+Buildroot 开发分支锁定的 `4584b4f`（固件 `20261228`）已包含 Chip ID 接口和 I²C 停滞恢复逻辑，无需再应用旧版 Chip ID 补丁。使用本地源码覆盖时，检出版本也需包含该接口。仅构建独立触控镜像不会改变配方或实装版本。
