@@ -163,6 +163,7 @@
           "type": "string",
           "minLength": 1
         },
+        "changelog": {"type": "string", "minLength": 1, "maxLength": 4096},
         "description": {
           "type": "string"
         },
@@ -224,6 +225,7 @@
       ],
       "properties": {
         "version": {"$ref": "#/$defs/numeric"},
+        "changelog": {"type": "string", "minLength": 1, "maxLength": 4096},
         "abi": {"type": "integer", "minimum": 1},
         "compatibility": {"$ref": "#/$defs/firmwareCompatibility"},
         "rootfs": {"$ref": "#/$defs/hash"},

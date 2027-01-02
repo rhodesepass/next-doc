@@ -85,6 +85,7 @@ git switch -c publish-myapp
   "uuid": "35968eba-72ca-41da-91a2-eebcbeba7859",
   "repo": "https://github.com/inapp123/epass-bilibili",
   "version": "1.1.0",
+  "changelog": "新增离线浏览。\n修复切换目录后列表未刷新的问题。",
   "revision": 0,
   "commit": "b643788b8466c0106ee5b957747d2d214d84f4cf",
   "author": "inapp123",
@@ -98,6 +99,7 @@ git switch -c publish-myapp
 | `repo`、`commit` | 公开源码仓库的 HTTPS 地址和第 1 步取得的完整提交号。 |
 | `version` | 填 `appconfig.json` 的 `app_ver`，别填配置格式字段 `version`，也不要加 `-r0`。 |
 | `revision` | 新版本通常从数字 `0` 开始。同一版本仅重新打包时递增，例如从 `0` 改为 `1`。 |
+| `changelog` | 可选。用 1 到 4096 个字符说明本版变化，换行写作 `\n`。换版时更新或删除该字段，避免沿用旧日志。 |
 | `author`、`license` | 作者署名和源码实际采用的开源许可证。 |
 
 **更新应用时**保留原 ID 和 UUID。改了功能或修了问题，先在应用源码里提升 `app_ver`，再同步登记文件的 `version`、`revision` 和 `commit`。

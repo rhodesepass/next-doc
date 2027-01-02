@@ -59,6 +59,21 @@ icons/<sha256>.png
 firmware/<sha256>.zip
 ```
 
+## 按版本附更新日志
+
+v3 清单的 `firmware[]` 和 `packages[].releases[]` 可各自携带 `changelog`。写本次版本的变化，包的 `description` 仍是用途简介。输入为 UTF-8 文本或 Markdown 文件，去除首尾空白后为 1 到 4096 个字符。客户端保留换行，按纯文本显示，不执行 HTML。没有日志的版本不显示入口。日志仅随在线清单分发，不改变 ZIP、.eppk 或设备上的版本记录。
+
+在生成候选清单时按目标重复传入 `--changelog`。固件用 `firmware`，包用完整包名。只导入单包目录时也可使用此参数。重复指定目标、没有导入对应目标或覆盖已发布的日志都会失败。重新导入相同制品省略参数会保留原日志。
+
+```sh
+epntool package repository --output "$REPO" --release "$RELEASE" \
+  --changelog firmware=notes/system.md \
+  --changelog epass-drm-app=notes/desktop.md \
+  --changelog epass-music-player=notes/music.md
+```
+
+Android APK 单独使用管理器仓库的 `tools/android_manifest.py`。传入 `--changelog-file` 可替代行内 `--changelog`。传入 `--previous` 指向上一版官方 Android 清单，生成器核对包名、签名证书摘要和递增的版本号，将前版和已有历史的 `versionCode`、`versionName`、`changelog` 保存在 `history[]`，不引入旧版下载入口。
+
 ## 旧板迁移文件
 
 使用[新版 BMC 布局](bmc-layout.md)的首个固件上线前，先在测试设备验收正式 ZIP、手机管理器、网页首次刷机和过渡固件。过渡固件只供官方手机入口使用，独立存放在 `migrations/`。常规系统 ZIP 和历史版本列表中不添加过渡固件。
